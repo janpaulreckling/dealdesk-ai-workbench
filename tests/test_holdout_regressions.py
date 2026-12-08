@@ -255,3 +255,21 @@ def test_live_prose_record_rejected_when_value_differs(tmp_path):
     bad = [{"name": "free_months_prose", "value": "first:3", "excerpt": "first two months free"}]
     with pytest.raises(ExcerptVerificationError):
         _live(tmp_path, bad)
+
+
+def test_partner_agreement_customer_free_months_block_and_never_touch_order_form(tmp_path):
+    docs = tmp_path / "deal_documents"
+    docs.mkdir()
+    (docs / "DEAL-9001-002_order_form.txt").write_text(
+        _doc("DEAL-9001-002", "Paid Schedule:\nMonths 1-12: 100% of monthly fee\n"), encoding="utf-8")
+    (docs / "DEAL-9001-002_partner_agreement.txt").write_text(
+        "PARTNER AGREEMENT - synthetic\nAgreement Reference: DEAL-9001-002-PA\nPartner: PTR-ALPHA (synthetic)\n"
+        "Deal Reference: DEAL-9001-002\nPartner Commission: 10.00% of Realized Net Revenue\n"
+        "The customer receives two complimentary months.\n", encoding="utf-8")
+    crm = dict(_crm_row())
+    crm["partner_id"] = "PTR-ALPHA"
+    intake = load_intake("DEAL-9001-002", tmp_path, crm, MockExtractor())
+    assert intake.status == "BLOCKED_RECONCILIATION"
+    assert any("customer free months stated in partner agreement" in m and "DEAL-9001-002_partner_agreement.txt" in m
+               for m in intake.mismatches)
+    assert not any("prose concession applied" in n or "trailing months" in n for n in intake.notes)

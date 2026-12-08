@@ -549,6 +549,13 @@ def load_intake(deal_id: str, data_dir: Path, crm: Dict[str, str], extractor,
     for r in by("free_months_prose"):
         prose_by_doc.setdefault(r.source, []).append(r.value)
     for doc, specs in prose_by_doc.items():
+        if doc.endswith("_partner_agreement.txt"):
+            # A partner agreement governs partner terms only. Customer free months there are never applied
+            # to the order-form schedule; they block until the order form carries them.
+            intake.mismatches.append(
+                f"customer free months stated in partner agreement {doc} ({', '.join(specs)}) "
+                "are not on the order form schedule")
+            continue
         prose_n = sum(int(v.split(":")[1]) for v in specs)
         doc_sched = by("paid_schedule", lambda r, d=doc: r.source == d)
         if doc_sched:

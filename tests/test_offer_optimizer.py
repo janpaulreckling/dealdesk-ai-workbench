@@ -111,3 +111,15 @@ def test_invalid_headline_is_refused_by_the_waterfall(bad):
     from src.concession_engine import InvalidTermsError
     with pytest.raises((InvalidTermsError, ValueError)):
         run(signature(headline=bad))
+
+
+def test_config_load_rejects_non_positive_headline_step(tmp_path):
+    import json, shutil
+    src_dir = Path(__file__).resolve().parents[1] / "config"
+    for name in ("commercial_rules.json", "approval_matrix.json", "negotiation_levers.json"):
+        shutil.copy(src_dir / name, tmp_path / name)
+    levers = json.loads((tmp_path / "negotiation_levers.json").read_text(encoding="utf-8"))
+    levers["offer_constraints"]["headline_step_pts"] = "0.00"
+    (tmp_path / "negotiation_levers.json").write_text(json.dumps(levers), encoding="utf-8")
+    with pytest.raises(ValueError, match="headline_step_pts must be > 0"):
+        load_config(tmp_path)

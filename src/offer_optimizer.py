@@ -21,7 +21,7 @@ Not searched (see offer_constraints.not_modeled): partner commission (fixed at t
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -180,12 +180,9 @@ def optimize(terms: DealTerms, legal_clauses: Sequence[str], documents: Sequence
                         if key in seen:
                             continue
                         seen.add(key)
-                        cand_terms = DealTerms(
-                            deal_id=terms.deal_id, term_months=terms.term_months, list_value=terms.list_value,
-                            headline_discount_pct=headline, paid_month_fractions=fractions,
-                            partner_commission_pct=terms.partner_commission_pct,
-                            direct_delivery_cost=terms.direct_delivery_cost,
-                            onboarding_fee_list=terms.onboarding_fee_list,
+                        # replace() keeps every other DealTerms field, including ones added later.
+                        cand_terms = replace(
+                            terms, headline_discount_pct=headline, paid_month_fractions=fractions,
                             waived_implementation_fee=waived, sla_tier=sla, payment_terms=pay,
                         )
                         snap = _snapshot(cand_terms, legal_clauses, documents, config)

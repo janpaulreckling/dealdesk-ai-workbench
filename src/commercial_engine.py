@@ -72,11 +72,16 @@ class Config:
 
 def load_config(config_dir: Path) -> Config:
     d = Path(config_dir)
-    return Config(
+    config = Config(
         rules=json.loads((d / "commercial_rules.json").read_text(encoding="utf-8")),
         matrix=json.loads((d / "approval_matrix.json").read_text(encoding="utf-8")),
         levers=json.loads((d / "negotiation_levers.json").read_text(encoding="utf-8")),
     )
+    # The offer search steps the headline down by this amount; zero or negative would never terminate.
+    step = Decimal(str(config.levers["offer_constraints"]["headline_step_pts"]))
+    if step <= 0:
+        raise ValueError(f"offer_constraints.headline_step_pts must be > 0, got {step}")
+    return config
 
 
 # ----------------------------------------------------------------------- routing
