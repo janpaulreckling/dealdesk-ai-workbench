@@ -34,25 +34,47 @@ CONFIG = load_config(REPO / "config")
 
 
 def render_try() -> None:
-    st.subheader("Try it yourself (synthetic case)")
+    st.header("Try it yourself")
     st.caption(wv.DEMO_NOTICE)
-    st.write("Edit the order form, the partner agreement or the CRM values of a synthetic deal, then run intake, "
-             "the concession waterfall, routing and counter-offers. Extraction uses the deterministic rule set: "
-             "text the rules do not recognize is flagged, never guessed. Nothing is saved.")
+    st.markdown(
+        "**1. Pick a synthetic deal.** **2. Change its order form, partner agreement or CRM values.** "
+        "**3. Run it.** You get the intake gate, the concession waterfall, the approval route and counter-offers. "
+        "Nothing is saved, and extraction is a deterministic rule set: text it does not recognize is flagged, never guessed."
+    )
     deals = try_it.sample_deals()
-    deal_id = st.selectbox("Synthetic deal", list(deals), key="try_deal")
+    st.session_state.setdefault("try_version", 0)
+    v = st.session_state["try_version"]
+    left, right = st.columns([3, 1])
+    with left:
+        deal_id = st.selectbox("Synthetic deal", list(deals), key=f"try_deal_{v}")
+    with right:
+        st.write("")
+        if st.button("Reset to sample text", key="try_reset"):
+            st.session_state["try_version"] = v + 1
+            st.rerun()
     texts = try_it.sample_texts(deal_id)
     c1, c2 = st.columns(2)
     with c1:
-        headline = st.text_input("CRM headline_discount_pct", value=deals[deal_id]["headline_discount_pct"],
-                                 key=f"try_h_{deal_id}")
+        headline = st.text_input("CRM headline discount (%)", value=deals[deal_id]["headline_discount_pct"],
+                                 key=f"try_h_{deal_id}_{v}")
     with c2:
-        list_value = st.text_input("CRM list_value_usd", value=deals[deal_id]["list_value_usd"],
-                                   key=f"try_lv_{deal_id}")
-    order = st.text_area("Order form text", value=texts["order_form"], height=260, key=f"try_of_{deal_id}")
-    partner = st.text_area("Partner agreement text (optional)", value=texts["partner_agreement"], height=120,
-                           key=f"try_pa_{deal_id}")
-    if not st.button("Run intake and engine", type="primary"):
+        list_value = st.text_input("CRM list value (USD)", value=deals[deal_id]["list_value_usd"],
+                                   key=f"try_lv_{deal_id}_{v}")
+    with st.expander("Order form text", expanded=True):
+        order = st.text_area("Order form", value=texts["order_form"], height=240,
+                             key=f"try_of_{deal_id}_{v}", label_visibility="collapsed")
+    with st.expander("Partner agreement text (optional)"):
+        partner = st.text_area("Partner agreement", value=texts["partner_agreement"], height=110,
+                               key=f"try_pa_{deal_id}_{v}", label_visibility="collapsed")
+    with st.expander("Ideas to try"):
+        st.markdown(
+            "- Change `Headline Discount: 15.00%` in the order form: the gate blocks until the CRM value matches. "
+            "Change the CRM headline too and the routing moves.\n"
+            "- Add a sentence such as `The supplier will credit back the first quarter.`: it is blocked as an unpriced concession.\n"
+            "- Delete the `Paid Schedule` lines: the deal is blocked for missing data.\n"
+            "- Turn `Months 10-12` into `100% of monthly fee` but keep the complimentary wording: the schedule contradicts itself and is blocked."
+        )
+    if not st.button("Run intake and engine", type="primary", key=f"try_run_{v}"):
         return
     try:
         res = try_it.run_trial(deal_id, order, partner, CONFIG,
@@ -62,22 +84,32 @@ def render_try() -> None:
         st.error(f"The edited input could not be processed: {exc}")
         return
 
+    st.divider()
     if res["intake_status"] == "OK":
-        st.success("Intake OK: all documents reconcile with the CRM record.")
+        st.success("Intake OK: every document reconciles with the CRM record.")
     else:
         st.error(f"{res['intake_status']}: " + "; ".join(res["missing"] + res["mismatches"]))
     for note in res["notes"]:
         st.caption("Assumption: " + note)
-    if res["records"]:
-        st.dataframe(res["records"], width="stretch", hide_index=True)
     if "layers" not in res:
         return
-    st.markdown("**Concession waterfall**")
-    st.table([{"layer": k, "value": v} for k, v in res["layers"].items()])
-    st.write(f"Financial tier: **{res['tier']}**. Legal track (independent): **{res['legal_status']}**.")
-    st.json(res["triggers"], expanded=False)
+
+    lay = res["layers"]
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Effective discount", f"{lay['D_effective_discount_pct']}%")
+    m2.metric("Realized revenue (USD)", lay["C_realized_revenue"])
+    m3.metric("Contribution margin", f"{lay['F_deal_contribution_margin_pct']}%")
+    m4.metric("Approval tier", res["tier"])
+    st.write(f"Legal track (independent): **{res['legal_status']}**")
+    with st.expander("Concession waterfall (layers A-F)", expanded=True):
+        st.table([{"layer": k, "value": v} for k, v in lay.items()])
+    with st.expander("Routing triggers"):
+        st.json(res["triggers"], expanded=False)
+    if res["records"]:
+        with st.expander("Extracted fields with source"):
+            st.dataframe(res["records"], width="stretch", hide_index=True)
     offers = res["offers"]
-    st.markdown("**Counter-offers within the current constraints**")
+    st.subheader("Counter-offers within current constraints")
     if offers["status"] == "OK":
         for o in offers["items"]:
             with st.expander(f"{o['id']}: headline {o['headline_pct']}%, {o['free_months']} free month(s), route {o['route']}"):
