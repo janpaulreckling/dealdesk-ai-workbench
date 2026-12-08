@@ -1,0 +1,57 @@
+# DealDesk AI Workbench
+
+> **Live preview:** https://janpaulreckling.github.io/dealdesk-ai-workbench/
+> This is a **static demo built on synthetic data**. It contains no real customers, contracts or pricing.
+
+A deal-desk workbench that reconciles commercial terms from deal documents, computes the deal economics deterministically, and routes each deal to the right approval tier, with an audit trail and a CRM sync.
+
+## The signature demo: "The 15% Discount That Was Really 36.25%"
+
+Synthetic deal `DEAL-2026-001`, 12-month term:
+
+| Item | Value |
+|---|---|
+| List value | $240,000 |
+| Headline discount (CRM) | 15% |
+| Free months (inside the 12-month term, from the order form) | 3 |
+| Contract value after headline | $204,000 |
+| Realized revenue | $153,000 |
+| **Effective discount** | **36.25%** |
+| Partner commission (10%) | $15,300 |
+| Direct delivery cost | $42,000 |
+| Deal contribution | $95,700 |
+| **Deal contribution margin** | **62.55%** |
+
+The 15% headline looks modest, but the three free months inside the term push the effective discount to 36.25%. The deal routes to **VP Finance**.
+
+## Architecture: AI extraction vs. deterministic engine
+
+- **Extraction (probabilistic, bounded):** an LLM adapter, or a deterministic mock, reads the deal documents and returns field values with verbatim excerpts. Every excerpt must appear verbatim in the source document, and every value must match its excerpt under the deterministic parsing rules. Anything else is rejected. Live errors never fall back silently to the mock.
+- **Reconciliation gate (deterministic):** an unparsed-concession guard, prose free-month rules, and a strict schedule-vs-prose check. Any disagreement blocks the deal (`BLOCKED_RECONCILIATION`) before approval.
+- **Engine (deterministic):** all money math uses `Decimal` with fixed quantization. Layers A–F compute list value, contract value, realized revenue, effective discount, partner commission, and contribution/DCM. Approval routing is independent of the legal track, and a version hash invalidates prior approvals when a material term changes.
+- **Audit and sync:** SQLite transactions, a SHA-256 hash-chained audit log with JSONL export, segregation-of-duties checks (no self-approval), and an idempotent CRM-sandbox sync with read-back verification.
+
+Details: [`docs/architecture.md`](docs/architecture.md).
+
+## Tests and evals
+
+- **214 tests passing** (`python3 -m pytest`): arithmetic, approval matrix, RBAC, re-approval, audit chain, sync, holdout regressions, offer optimizer, dashboard.
+- **Eval vs. a simulated human baseline** (`python3 evals/run_eval.py --mock`): exits non-zero on any mismatch or false clearance.
+- **End-to-end demo** (`python3 src/run_demo_flow.py --mock`): intake through CRM sync, including a material change after approval, re-approval, a simulated sync failure with duplicate-free retry, and read-back.
+
+## Run it
+
+```bash
+python3 -m pytest                          # test suite
+python3 src/run_demo_flow.py --mock        # full flow on synthetic data, no API calls
+python3 evals/run_eval.py --mock           # evaluation against ground truth
+python3 src/build_dashboard.py             # regenerates reports/dashboard.html and docs/index.html
+```
+
+`--live` uses an LLM for extraction. Copy `.env.example` to `.env` and set `LLM_API_KEY`. Never commit `.env`.
+
+## Scope and limits
+
+- All data is synthetic. This is a prototype, not a production approval system.
+- The concession guard recognizes a fixed set of wordings. Unusual phrasing is caught only if a prose rule matches it, so it is a known limit.
+- Partner commission is fixed at the contracted percentage and is not part of the offer search.
