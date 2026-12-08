@@ -1,0 +1,78 @@
+{
+  "description": "Ground truth for the 10 CRM deals in data/crm_accounts.csv. Statuses are observed from the current code (also asserted in src/run_demo_flow.py EXPECTED); Signature numbers are calculated from the spec.",
+  "deals": {
+    "DEAL-2026-001": {
+      "status": "PENDING_APPROVAL",
+      "financial_tier": "VP Finance",
+      "legal_status": "NOT_REQUIRED",
+      "provenance": "observed from code run (python3 evals/run_eval.py --mock, mock extractor + current engine)"
+    },
+    "DEAL-2026-002": {
+      "status": "APPROVED",
+      "financial_tier": "SYSTEM_AUTO_APPROVE",
+      "legal_status": "NOT_REQUIRED",
+      "provenance": "observed from code run (python3 evals/run_eval.py --mock, mock extractor + current engine)"
+    },
+    "DEAL-2026-003": {
+      "status": "PENDING_APPROVAL",
+      "financial_tier": "AE",
+      "legal_status": "NOT_REQUIRED",
+      "provenance": "observed from code run (python3 evals/run_eval.py --mock, mock extractor + current engine)"
+    },
+    "DEAL-2026-004": {
+      "status": "PENDING_APPROVAL",
+      "financial_tier": "Deal Desk Analyst",
+      "legal_status": "NOT_REQUIRED",
+      "provenance": "observed from code run (python3 evals/run_eval.py --mock, mock extractor + current engine)"
+    },
+    "DEAL-2026-005": {
+      "status": "PENDING_APPROVAL",
+      "financial_tier": "VP Finance",
+      "legal_status": "NOT_REQUIRED",
+      "provenance": "observed from code run (python3 evals/run_eval.py --mock, mock extractor + current engine)"
+    },
+    "DEAL-2026-006": {
+      "status": "PENDING_APPROVAL",
+      "financial_tier": "VP Finance",
+      "legal_status": "NOT_REQUIRED",
+      "provenance": "observed from code run (python3 evals/run_eval.py --mock, mock extractor + current engine)"
+    },
+    "DEAL-2026-007": {
+      "status": "PENDING_APPROVAL",
+      "financial_tier": "CFO / Executive Approver",
+      "legal_status": "NOT_REQUIRED",
+      "provenance": "observed from code run (python3 evals/run_eval.py --mock, mock extractor + current engine)"
+    },
+    "DEAL-2026-008": {
+      "status": "PENDING_LEGAL_REVIEW",
+      "financial_tier": "SYSTEM_AUTO_APPROVE",
+      "legal_status": "LEGAL_REVIEW_REQUIRED",
+      "provenance": "observed from code run (python3 evals/run_eval.py --mock, mock extractor + current engine)"
+    },
+    "DEAL-2026-009": {
+      "status": "PENDING_APPROVAL",
+      "financial_tier": "Deal Desk Analyst",
+      "legal_status": "NOT_REQUIRED",
+      "provenance": "observed from code run (python3 evals/run_eval.py --mock, mock extractor + current engine)"
+    },
+    "DEAL-2026-010": {
+      "status": "BLOCKED_MISSING_DATA",
+      "financial_tier": null,
+      "legal_status": null,
+      "provenance": "observed from code run (python3 evals/run_eval.py --mock, mock extractor + current engine)"
+    }
+  },
+  "signature_numbers": {
+    "deal_id": "DEAL-2026-001",
+    "provenance": "calculated from the spec in CLAUDE.md and config/approval_matrix.json",
+    "values": {
+      "list_value": "240000.00",
+      "contract_value": "204000.00",
+      "realized_revenue": "153000.00",
+      "effective_discount_pct": "36.25",
+      "partner_commission": "15300.00",
+      "contribution": "95700.00",
+      "dcm_pct": "62.55"
+    }
+  }
+}

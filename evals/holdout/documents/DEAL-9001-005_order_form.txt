@@ -1,0 +1,9 @@
+ORDER FORM - DealDesk AI Workbench (SYNTHETIC HOLDOUT DOCUMENT)
+Order Form Reference: DEAL-9001-005
+Customer: Holdout Legal Plus Margin AG (synthetic)
+Term: 12 months
+List Value: USD 150,000.00
+Headline Discount: 10.00%
+Paid Schedule:
+Months 1-12: 100% of monthly fee
+Legal Clause: Customer may terminate for convenience at any time with 30 days notice and receive a pro-rata refund.

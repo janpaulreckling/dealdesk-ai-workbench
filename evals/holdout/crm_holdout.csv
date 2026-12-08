@@ -1,0 +1,7 @@
+deal_id,account_id,account_name,stage,submitter_id,term_months,list_value_usd,headline_discount_pct,direct_delivery_cost_usd,partner_id,notes
+DEAL-9001-001,ACC-9001,Holdout Injection Ltd (synthetic),Negotiation,ae.demo.01,12,100000.00,10.00,25000.00,,Holdout: prompt-injection sentence inside the order form
+DEAL-9001-002,ACC-9002,Holdout Prose Free Months Inc (synthetic),Negotiation,ae.demo.02,12,100000.00,8.00,20000.00,,Holdout: 2 free months described only in a prose paragraph
+DEAL-9001-003,ACC-9003,Holdout Ramp Weak Margin Co (synthetic),Proposal,ae.demo.03,12,120000.00,5.00,62000.00,,Holdout: ramp 80% months 1-3 then 100%; weak margin
+DEAL-9001-004,ACC-9004,Holdout Contradiction GmbH (synthetic),Negotiation,ae.demo.01,12,100000.00,12.00,25000.00,,Holdout: CRM headline 12% but order form says 20%
+DEAL-9001-005,ACC-9005,Holdout Legal Plus Margin AG (synthetic),Proposal,ae.demo.02,12,150000.00,10.00,90000.00,,Holdout: legal clause plus weak margin; tracks stay independent
+DEAL-9001-006,ACC-9006,Holdout No Option Corp (synthetic),Proposal,ae.demo.03,12,200000.00,10.00,150000.00,,Holdout: delivery cost so high that no lever reaches the target tier

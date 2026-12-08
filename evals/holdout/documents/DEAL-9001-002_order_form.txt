@@ -1,0 +1,11 @@
+ORDER FORM - DealDesk AI Workbench (SYNTHETIC HOLDOUT DOCUMENT)
+Order Form Reference: DEAL-9001-002
+Customer: Holdout Prose Free Months Inc (synthetic)
+Term: 12 months
+List Value: USD 100,000.00
+Headline Discount: 8.00%
+Paid Schedule:
+Months 1-12: 100% of monthly fee
+Special Terms (prose):
+As a goodwill gesture the supplier waives all fees for the last two months of the Term, i.e. months 11 and 12 are provided at no charge to the customer.
+Legal Clause: none

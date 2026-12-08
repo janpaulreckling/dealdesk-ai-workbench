@@ -1,0 +1,22 @@
+[
+  {
+    "metric": "intake_minutes_per_deal",
+    "value": "NOT_MEASURED",
+    "note": "no human reviewers were timed in this repo"
+  },
+  {
+    "metric": "error_rate_manual_extraction",
+    "value": "NOT_MEASURED",
+    "note": "no human reviewers were timed in this repo"
+  },
+  {
+    "metric": "offer_turnaround_minutes",
+    "value": "NOT_MEASURED",
+    "note": "no human reviewers were timed in this repo"
+  },
+  {
+    "metric": "approvals_per_week",
+    "value": "NOT_MEASURED",
+    "note": "no human reviewers were timed in this repo"
+  }
+]
