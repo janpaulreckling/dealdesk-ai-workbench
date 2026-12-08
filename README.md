@@ -43,6 +43,10 @@ Details: [`docs/architecture.md`](docs/architecture.md).
 - **Eval vs. a simulated human baseline** (`python3 evals/run_eval.py --mock`): exits non-zero on any mismatch or false clearance.
 - **End-to-end demo** (`python3 src/run_demo_flow.py --mock`): intake through CRM sync, including a material change after approval, re-approval, a simulated sync failure with duplicate-free retry, and read-back.
 
+## Try it yourself
+
+The Streamlit app has a **Try it yourself** view: edit the order form, partner agreement or CRM values of a synthetic deal and see intake, the concession waterfall, routing and counter-offers update. Nothing is saved, and extraction is the deterministic rule set (unrecognized text is flagged, never guessed).
+
 ## Run it
 
 ```bash

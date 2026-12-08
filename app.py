@@ -12,7 +12,9 @@ from pathlib import Path
 
 import streamlit as st
 
+from src import try_it
 from src import workbench_view as wv
+from src.commercial_engine import load_config
 
 REPO = Path(__file__).resolve().parent
 SCENARIO_LABELS = {
@@ -28,9 +30,73 @@ def load(scenario: str) -> dict:
     return wv.build(REPO / "output" / f"ui_{scenario}.db", scenario, REPO)
 
 
-def main() -> None:
-    st.title("DealDesk AI Workbench: operator view")
+CONFIG = load_config(REPO / "config")
+
+
+def render_try() -> None:
+    st.subheader("Try it yourself (synthetic case)")
     st.caption(wv.DEMO_NOTICE)
+    st.write("Edit the order form, the partner agreement or the CRM values of a synthetic deal, then run intake, "
+             "the concession waterfall, routing and counter-offers. Extraction uses the deterministic rule set: "
+             "text the rules do not recognize is flagged, never guessed. Nothing is saved.")
+    deals = try_it.sample_deals()
+    deal_id = st.selectbox("Synthetic deal", list(deals), key="try_deal")
+    texts = try_it.sample_texts(deal_id)
+    c1, c2 = st.columns(2)
+    with c1:
+        headline = st.text_input("CRM headline_discount_pct", value=deals[deal_id]["headline_discount_pct"],
+                                 key=f"try_h_{deal_id}")
+    with c2:
+        list_value = st.text_input("CRM list_value_usd", value=deals[deal_id]["list_value_usd"],
+                                   key=f"try_lv_{deal_id}")
+    order = st.text_area("Order form text", value=texts["order_form"], height=260, key=f"try_of_{deal_id}")
+    partner = st.text_area("Partner agreement text (optional)", value=texts["partner_agreement"], height=120,
+                           key=f"try_pa_{deal_id}")
+    if not st.button("Run intake and engine", type="primary"):
+        return
+    try:
+        res = try_it.run_trial(deal_id, order, partner, CONFIG,
+                               crm_overrides={"headline_discount_pct": headline.strip(),
+                                              "list_value_usd": list_value.strip()})
+    except Exception as exc:  # user-edited input may be malformed; show the reason instead of crashing
+        st.error(f"The edited input could not be processed: {exc}")
+        return
+
+    if res["intake_status"] == "OK":
+        st.success("Intake OK: all documents reconcile with the CRM record.")
+    else:
+        st.error(f"{res['intake_status']}: " + "; ".join(res["missing"] + res["mismatches"]))
+    for note in res["notes"]:
+        st.caption("Assumption: " + note)
+    if res["records"]:
+        st.dataframe(res["records"], width="stretch", hide_index=True)
+    if "layers" not in res:
+        return
+    st.markdown("**Concession waterfall**")
+    st.table([{"layer": k, "value": v} for k, v in res["layers"].items()])
+    st.write(f"Financial tier: **{res['tier']}**. Legal track (independent): **{res['legal_status']}**.")
+    st.json(res["triggers"], expanded=False)
+    offers = res["offers"]
+    st.markdown("**Counter-offers within the current constraints**")
+    if offers["status"] == "OK":
+        for o in offers["items"]:
+            with st.expander(f"{o['id']}: headline {o['headline_pct']}%, {o['free_months']} free month(s), route {o['route']}"):
+                st.table([{"change": k, "before -> after / delta": v} for k, v in o["deltas"].items()])
+    elif offers["already_within_target"]:
+        st.info("The deal already routes within the target tier; no counter-offer needed.")
+    else:
+        st.warning(offers["status"])
+    st.caption("Not searched: " + " | ".join(offers["not_modeled"]))
+
+
+def main() -> None:
+    st.title("DealDesk AI Workbench")
+    st.caption(wv.DEMO_NOTICE)
+    view = st.sidebar.radio("View", ["Try it yourself", "Operator sandbox"])
+    if view == "Try it yourself":
+        render_try()
+        return
+    st.subheader("Operator view (recorded sandbox run)")
 
     scenario = st.sidebar.radio("Demo sandbox", list(SCENARIO_LABELS), format_func=SCENARIO_LABELS.get)
     if st.sidebar.button("Rebuild sandbox"):
