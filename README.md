@@ -2,6 +2,8 @@
 
 > **Live preview:** https://janpaulreckling.github.io/dealdesk-ai-workbench/
 > This is a **static demo built on synthetic data**. It contains no real customers, contracts or pricing.
+>
+> **Interactive app (Streamlit Community Cloud):** https://janpaulreckling-dealdesk-ai-workbench-app-ybhmeu.streamlit.app/
 
 A deal-desk workbench that reconciles commercial terms from deal documents, computes the deal economics deterministically, and routes each deal to the right approval tier, with an audit trail and a CRM sync.
 
