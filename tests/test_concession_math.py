@@ -6,10 +6,16 @@ import pytest
 
 from src.concession_engine import (
     InvalidTermsError,
-    compute_waterfall,
+    compute_waterfall as _compute_waterfall,
     is_ramp,
     to_decimal,
 )
+from tests.policy import POLICY
+
+
+def compute_waterfall(terms):
+    """The policy is always passed in explicitly; here it is the repo's prototype default policy."""
+    return _compute_waterfall(terms, POLICY)
 
 
 def test_signature_waterfall_matches_demo_numbers_exactly(make_terms):
