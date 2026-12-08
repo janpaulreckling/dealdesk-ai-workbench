@@ -1,0 +1,48 @@
+{
+  "version": "1.0.0",
+  "description": "Negotiation levers for Deal Desk guidance. Each lever shows how it moves the effective discount and the approval path. Levers that increase effective discount are flagged so the approver sees the real cost of a 'small' concession.",
+  "levers": [
+    {
+      "id": "L-01",
+      "name": "Price-for-term",
+      "description": "Trade a higher headline discount for a longer committed term.",
+      "effect_on_effective_discount": "lower or neutral",
+      "approval_impact": "Usually neutral; check realized_revenue bands."
+    },
+    {
+      "id": "L-02",
+      "name": "Annual prepayment",
+      "description": "Offer a prepayment discount instead of free months.",
+      "effect_on_effective_discount": "lower",
+      "approval_impact": "Prefer over free months; keeps effective discount closer to headline."
+    },
+    {
+      "id": "L-03",
+      "name": "Free months inside the term",
+      "description": "Free months reduce realized revenue without changing the headline discount. Counts fully in the effective discount.",
+      "effect_on_effective_discount": "higher (flag)",
+      "approval_impact": "Can move the deal to the next tier. Always check the effective discount before offering."
+    },
+    {
+      "id": "L-04",
+      "name": "Ramp schedule",
+      "description": "Reduced fees in early months, full fees later.",
+      "effect_on_effective_discount": "higher (flag)",
+      "approval_impact": "Ramp deals require at least Deal Desk Analyst (commercial_rules.json ramp_rule)."
+    },
+    {
+      "id": "L-05",
+      "name": "Partner commission increase",
+      "description": "Raise the partner commission to win a channel deal.",
+      "effect_on_effective_discount": "none (reduces DCM)",
+      "approval_impact": "Raises tier via partner_commission_pct band and lowers DCM."
+    },
+    {
+      "id": "L-06",
+      "name": "Non-standard legal clause",
+      "description": "Concession on liability, termination or MFN terms.",
+      "effect_on_effective_discount": "none",
+      "approval_impact": "Opens the independent Legal Counsel track. Financial tier unchanged."
+    }
+  ]
+}

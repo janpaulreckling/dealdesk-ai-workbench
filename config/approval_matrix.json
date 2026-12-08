@@ -1,0 +1,69 @@
+{
+  "version": "1.0.0",
+  "description": "Financial approval matrix. Each trigger is evaluated independently and yields a required tier. The highest financial tier across all triggers wins. The legal track is evaluated separately and is never merged into the financial tier.",
+  "tier_order": [
+    "SYSTEM_AUTO_APPROVE",
+    "AE",
+    "Deal Desk Analyst",
+    "VP Finance",
+    "CFO / Executive Approver"
+  ],
+  "roles": {
+    "SYSTEM_AUTO_APPROVE": {"type": "system", "can_approve": "SYSTEM_AUTO_APPROVE"},
+    "AE": {"type": "human", "can_approve": "AE"},
+    "Deal Desk Analyst": {"type": "human", "can_approve": "Deal Desk Analyst"},
+    "VP Finance": {"type": "human", "can_approve": "VP Finance"},
+    "CFO / Executive Approver": {"type": "human", "can_approve": "CFO / Executive Approver"},
+    "Legal Counsel": {"type": "human", "track": "legal", "can_approve": "Legal Counsel"}
+  },
+  "triggers": {
+    "effective_discount_pct": {
+      "description": "Band on effective discount (inclusive upper bounds). Signature rule: the effective discount decides, not the CRM headline.",
+      "bands": [
+        {"max_inclusive": "10.00", "tier": "SYSTEM_AUTO_APPROVE"},
+        {"max_inclusive": "15.00", "tier": "AE"},
+        {"max_inclusive": "25.00", "tier": "Deal Desk Analyst"},
+        {"max_inclusive": "40.00", "tier": "VP Finance"},
+        {"max_inclusive": null, "tier": "CFO / Executive Approver"}
+      ]
+    },
+    "deal_contribution_margin_pct": {
+      "description": "Band on DCM (inclusive lower bounds, evaluated top-down).",
+      "bands": [
+        {"min_inclusive": "65.00", "tier": "SYSTEM_AUTO_APPROVE"},
+        {"min_inclusive": "55.00", "tier": "AE"},
+        {"min_inclusive": "45.00", "tier": "Deal Desk Analyst"},
+        {"min_inclusive": "35.00", "tier": "VP Finance"},
+        {"min_inclusive": null, "tier": "CFO / Executive Approver"}
+      ]
+    },
+    "realized_revenue": {
+      "description": "Band on realized revenue in USD (inclusive upper bounds).",
+      "bands": [
+        {"max_inclusive": "100000.00", "tier": "SYSTEM_AUTO_APPROVE"},
+        {"max_inclusive": "250000.00", "tier": "AE"},
+        {"max_inclusive": "500000.00", "tier": "VP Finance"},
+        {"max_inclusive": null, "tier": "CFO / Executive Approver"}
+      ]
+    },
+    "partner_commission_pct": {
+      "description": "Band on partner commission percentage (inclusive upper bounds).",
+      "bands": [
+        {"max_inclusive": "10.00", "tier": "SYSTEM_AUTO_APPROVE"},
+        {"max_inclusive": "15.00", "tier": "AE"},
+        {"max_inclusive": "20.00", "tier": "Deal Desk Analyst"},
+        {"max_inclusive": null, "tier": "VP Finance"}
+      ]
+    },
+    "ramp": {
+      "description": "Ramp deals (see commercial_rules.json ramp_rule) require at least this tier.",
+      "minimum_tier": "Deal Desk Analyst"
+    }
+  },
+  "legal_track": {
+    "role": "Legal Counsel",
+    "trigger": "any legal_clause_flags non-empty",
+    "statuses": ["NOT_REQUIRED", "LEGAL_REVIEW_REQUIRED"]
+  },
+  "approval_rule": "A human approver's tier must be >= required financial tier (higher authority may approve lower tiers). SYSTEM_AUTO_APPROVE is only valid when the required tier is SYSTEM_AUTO_APPROVE."
+}

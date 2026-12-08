@@ -1,0 +1,11 @@
+deal_id,account_id,account_name,stage,submitter_id,term_months,list_value_usd,headline_discount_pct,direct_delivery_cost_usd,partner_id,notes
+DEAL-2026-001,ACC-1001,Northwind Logistics (synthetic),Negotiation,ae.demo.01,12,240000.00,15.00,42000.00,PTR-ALPHA,Signature demo: 15% headline in CRM; 3 free months inside the 12-month term
+DEAL-2026-002,ACC-1002,Bluebird Retail (synthetic),Negotiation,ae.demo.02,12,60000.00,10.00,15000.00,,Boundary: effective discount exactly 10.00% -> SYSTEM_AUTO_APPROVE
+DEAL-2026-003,ACC-1003,Cedar Health Partners (synthetic),Negotiation,ae.demo.03,12,100000.00,15.00,25000.00,PTR-BETA,Boundary: effective discount exactly 15.00% -> AE; partner commission 10%
+DEAL-2026-004,ACC-1004,Maple Civic Services (synthetic),Proposal,ae.demo.01,12,120000.00,25.00,30000.00,,Boundary: effective discount exactly 25.00% -> Deal Desk Analyst
+DEAL-2026-005,ACC-1005,Summit Freight Co (synthetic),Proposal,ae.demo.02,12,200000.00,30.00,50000.00,,Mid-band: effective discount 30% -> VP Finance
+DEAL-2026-006,ACC-1006,Harbor Biotech (synthetic),Proposal,ae.demo.03,12,300000.00,40.00,70000.00,,Boundary: effective discount exactly 40.00% -> VP Finance
+DEAL-2026-007,ACC-1007,Ironclad Mining (synthetic),Proposal,ae.demo.01,12,300000.00,50.00,60000.00,,Above band: effective discount 50% -> CFO / Executive Approver
+DEAL-2026-008,ACC-1008,Pinecrest Schools (synthetic),Negotiation,ae.demo.02,12,60000.00,10.00,15000.00,,Legal-track test: auto-approved financially, but unlimited-liability clause opens Legal Counsel review
+DEAL-2026-009,ACC-1009,Riverside Energy (synthetic),Proposal,ae.demo.03,12,120000.00,5.00,30000.00,,Ramp test: months 1-3 at 80%, then 100%; effective discount 9.75% and revenue 108,300 would give AE, ramp rule forces Deal Desk Analyst
+DEAL-2026-010,ACC-1010,Lakeview Foods (synthetic),Qualification,ae.demo.01,12,,10.00,15000.00,,Missing-data test: list value absent from order form -> BLOCKED_MISSING_DATA

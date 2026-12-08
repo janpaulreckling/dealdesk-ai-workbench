@@ -1,0 +1,10 @@
+ORDER FORM - DealDesk AI Workbench (SYNTHETIC DEMO DOCUMENT)
+Order Form Reference: DEAL-2026-006
+Customer: Harbor Biotech (synthetic)
+Product: DealDesk Platform Pro (DDW-PLATFORM-PRO)
+Term: 12 months
+List Value: USD 300,000.00
+Headline Discount: 40.00%
+Paid Schedule:
+Months 1-12: 100% of monthly fee
+Legal Clause: none

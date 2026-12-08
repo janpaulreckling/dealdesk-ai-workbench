@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "currency": "USD",
+  "description": "Synthetic list-price catalog for the demo. List value per term = list_price_per_month * term_months.",
+  "products": [
+    {"sku": "DDW-PLATFORM-STD", "name": "DealDesk Platform Standard", "list_price_per_month": "20000.00", "unit": "month"},
+    {"sku": "DDW-PLATFORM-PRO", "name": "DealDesk Platform Pro", "list_price_per_month": "25000.00", "unit": "month"},
+    {"sku": "DDW-ADDON-RECON", "name": "Term Reconciliation Add-on", "list_price_per_month": "5000.00", "unit": "month"}
+  ],
+  "demo_list_values": {
+    "DEAL-2026-001": {"sku": "DDW-PLATFORM-STD", "term_months": 12, "list_value": "240000.00", "note": "Signature demo: 12 x 20,000 (Standard). The order form states the same list value."}
+  }
+}

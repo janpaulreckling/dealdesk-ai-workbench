@@ -1,0 +1,47 @@
+{
+  "version": "1.0.0",
+  "currency": "USD",
+  "money_quantum": "0.01",
+  "rounding": "ROUND_HALF_UP",
+  "percent_quantum": "0.01",
+  "definitions": {
+    "headline_discount_pct": "Discount percentage as recorded in the CRM (playbook §1.1).",
+    "effective_discount_pct": "1 - realized_revenue / list_value. Includes free months and ramps (playbook §1.2).",
+    "realized_revenue": "contract_value * sum(paid_month_fractions) / term_months (playbook §2.1).",
+    "partner_commission": "partner_commission_pct * realized_revenue (playbook §3.1).",
+    "deal_contribution_margin": "(realized_revenue - partner_commission - direct_delivery_cost) / realized_revenue (playbook §3.2)."
+  },
+  "waterfall_layers": {
+    "A": "List value (list_price * term_months, from pricing catalog / order form)",
+    "B": "Contract value after headline discount = list_value * (1 - headline_discount_pct)",
+    "C": "Free-month / ramp concessions inside the term: realized_revenue = contract_value * sum(paid_month_fractions) / term_months",
+    "D": "Effective discount = 1 - realized_revenue / list_value",
+    "E": "Partner commission = partner_commission_pct * realized_revenue",
+    "F": "Deal contribution = realized_revenue - partner_commission - direct_delivery_cost; Deal Contribution Margin = contribution / realized_revenue"
+  },
+  "required_fields": [
+    "deal_id",
+    "term_months",
+    "list_value",
+    "headline_discount_pct",
+    "direct_delivery_cost",
+    "paid_month_fractions",
+    "partner_commission_pct"
+  ],
+  "ramp_rule": {
+    "description": "A deal is a ramp deal if its paid months (fraction > 0) use more than one distinct fraction value.",
+    "minimum_tier": "Deal Desk Analyst"
+  },
+  "legal_track": {
+    "description": "Independent of the financial tier. Any legal clause flag opens a Legal Counsel review. Legal review is never auto-approved and does not change the financial tier.",
+    "auto_approve_allowed": false
+  },
+  "reapproval": {
+    "description": "Any change of a material term changes deal_version_hash. Approvals bound to an older hash are invalidated (state PENDING_REAPPROVAL)."
+  },
+  "segregation_of_duties": {
+    "no_self_approval": true,
+    "legal_reviewer_must_differ_from_submitter": true,
+    "approver_must_differ_from_legal_reviewer": true
+  }
+}

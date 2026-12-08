@@ -1,0 +1,11 @@
+ORDER FORM - DealDesk AI Workbench (SYNTHETIC DEMO DOCUMENT)
+Order Form Reference: DEAL-2026-001
+Customer: Northwind Logistics (synthetic)
+Product: DealDesk Platform Pro (DDW-PLATFORM-PRO)
+Term: 12 months
+List Value: USD 240,000.00
+Headline Discount: 15.00%
+Paid Schedule:
+Months 1-9: 100% of monthly fee
+Months 10-12: 0% of monthly fee (complimentary, inside the Term)
+Legal Clause: none

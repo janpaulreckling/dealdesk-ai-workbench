@@ -1,0 +1,21 @@
+{
+  "version": "1.0.0",
+  "description": "Synthetic org directory for the demo. Identities are fictional. Used by rbac.py for role and segregation-of-duties checks.",
+  "users": [
+    {"id": "ae.demo.01", "name": "AE Demo 01", "roles": ["AE"], "active": true},
+    {"id": "ae.demo.02", "name": "AE Demo 02", "roles": ["AE"], "active": true},
+    {"id": "ae.demo.03", "name": "AE Demo 03", "roles": ["AE"], "active": true},
+    {"id": "dda.demo.01", "name": "Deal Desk Analyst Demo 01", "roles": ["Deal Desk Analyst"], "active": true},
+    {"id": "vpf.demo.01", "name": "VP Finance Demo 01", "roles": ["VP Finance"], "active": true},
+    {"id": "cfo.demo.01", "name": "CFO Demo 01", "roles": ["CFO / Executive Approver"], "active": true},
+    {"id": "legal.demo.01", "name": "Legal Counsel Demo 01", "roles": ["Legal Counsel"], "active": true},
+    {"id": "system", "name": "System Auto-Approval", "roles": ["SYSTEM_AUTO_APPROVE"], "active": true}
+  ],
+  "role_rank": {
+    "SYSTEM_AUTO_APPROVE": 0,
+    "AE": 1,
+    "Deal Desk Analyst": 2,
+    "VP Finance": 3,
+    "CFO / Executive Approver": 4
+  }
+}

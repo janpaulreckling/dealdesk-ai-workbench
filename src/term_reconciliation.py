@@ -1,0 +1,456 @@
+"""Document term extraction, verbatim-excerpt verification and CRM reconciliation.
+
+Modes:
+  * MockExtractor  — deterministic regex rules over the synthetic documents (--mock).
+  * LiveExtractor  — sends document text to a configured LLM provider adapter (--live).
+    Errors raise LiveProviderError. There is NO fallback to the mock extractor.
+
+Every extracted value must carry an excerpt that appears verbatim (after whitespace
+normalization) in the source document. Otherwise the extraction is rejected.
+
+CLI (single deal, for inspection):
+    python3 src/term_reconciliation.py --mock DEAL-2026-001
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from decimal import Decimal
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Tuple
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from src.concession_engine import DealTerms, InvalidTermsError, to_decimal  # noqa: E402
+
+ALLOWED_FIELDS = (
+    "deal_reference",
+    "term_months",
+    "list_value",
+    "headline_discount_pct",
+    "paid_schedule",  # value: "start,end,pct"
+    "partner_commission_pct",
+    "legal_clause",
+)
+
+
+class ExtractionError(RuntimeError):
+    """Base class: the document could not be processed. Never silently ignored."""
+
+
+class ExcerptVerificationError(ExtractionError):
+    """An extracted value's excerpt is not present verbatim in the source document."""
+
+
+class LiveProviderError(ExtractionError):
+    """Live LLM provider is misconfigured, unreachable or returned unusable output."""
+
+
+@dataclass(frozen=True)
+class FieldRecord:
+    name: str
+    value: str
+    excerpt: str
+    source: str
+
+
+def normalize_ws(text: str) -> str:
+    return " ".join(text.split())
+
+
+def verify_excerpts(text: str, records: Sequence[FieldRecord]) -> List[FieldRecord]:
+    """Reject any record whose excerpt is not a verbatim substring of the document."""
+    haystack = normalize_ws(text)
+    for rec in records:
+        if not rec.excerpt or normalize_ws(rec.excerpt) not in haystack:
+            raise ExcerptVerificationError(
+                f"excerpt for '{rec.name}' in {rec.source} is not verbatim in the document: {rec.excerpt!r}"
+            )
+    return list(records)
+
+
+# --------------------------------------------------------------------------- mock
+
+_MOCK_RULES = [
+    ("deal_reference", re.compile(r"^(?:Order Form Reference|Deal Reference): (DEAL-\d{4}-\d{3})$")),
+    ("term_months", re.compile(r"^Term: (\d+) months$")),
+    ("list_value", re.compile(r"^List Value: USD ([\d,]+\.\d{2})$")),
+    ("headline_discount_pct", re.compile(r"^Headline Discount: (\d+\.\d{2})%$")),
+    ("paid_schedule", re.compile(r"^Months? (\d+)(?:-(\d+))?: (\d+(?:\.\d+)?)% of monthly fee")),
+    ("partner_commission_pct", re.compile(r"^Partner Commission: (\d+\.\d{2})% of Realized Net Revenue$")),
+    ("legal_clause", re.compile(r"^Legal Clause: (.+)$")),
+]
+
+
+def parse_line(raw: str) -> Optional[Tuple[str, str]]:
+    """Apply the deterministic rules to one line. Returns (field, normalized value) or None.
+
+    'Legal Clause: none' returns ('legal_clause', 'none'); callers decide how to treat it.
+    """
+    line = raw.strip()
+    for name, pattern in _MOCK_RULES:
+        m = pattern.match(line)
+        if not m:
+            continue
+        if name == "paid_schedule":
+            return name, f"{m.group(1)},{m.group(2) or m.group(1)},{m.group(3)}"
+        if name == "legal_clause":
+            return name, m.group(1).strip()
+        if name == "list_value":
+            return name, m.group(1).replace(",", "")
+        return name, m.group(1)
+    return None
+
+
+class MockExtractor:
+    name = "mock"
+
+    def extract(self, source: str, text: str) -> List[FieldRecord]:
+        records: List[FieldRecord] = []
+        for raw in text.splitlines():
+            parsed = parse_line(raw)
+            if parsed is None:
+                continue
+            name, value = parsed
+            if name == "legal_clause" and value.lower() == "none":
+                continue
+            records.append(FieldRecord(name, value, raw.strip(), source))
+        return verify_excerpts(text, records)
+
+
+# --------------------------------------------------------------------------- live
+
+class ProviderAdapter:
+    """Interface for an LLM provider. complete() returns the model's raw text."""
+
+    provider = "abstract"
+
+    def complete(self, system: str, user: str) -> str:  # pragma: no cover - interface
+        raise NotImplementedError
+
+
+class AnthropicAdapter(ProviderAdapter):
+    provider = "anthropic"
+    endpoint = "https://api.anthropic.com/v1/messages"
+
+    def __init__(self, model: str, api_key: str, timeout: float = 60.0):
+        if not model:
+            raise LiveProviderError("LLM_MODEL is not set")
+        if not api_key:
+            raise LiveProviderError("LLM_API_KEY is not set")
+        self.model = model
+        self.api_key = api_key
+        self.timeout = timeout
+
+    def complete(self, system: str, user: str) -> str:
+        body = json.dumps({
+            "model": self.model,
+            "max_tokens": 2048,
+            "system": system,
+            "messages": [{"role": "user", "content": user}],
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            self.endpoint,
+            data=body,
+            method="POST",
+            headers={
+                "content-type": "application/json",
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            raise LiveProviderError(f"anthropic request failed: {exc}") from exc
+        try:
+            return payload["content"][0]["text"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LiveProviderError("anthropic response has no text content") from exc
+
+
+PROVIDERS = {"anthropic": AnthropicAdapter}
+
+SYSTEM_PROMPT = (
+    "You extract commercial terms from a contract document. Reply with JSON only: "
+    '{"fields":[{"name":..., "value":..., "excerpt":...}]}. '
+    f"Allowed names: {', '.join(ALLOWED_FIELDS)}. "
+    "excerpt must be copied character-for-character from the document. "
+    "paid_schedule value is 'start,end,pct' (1-based months, pct = percent of monthly fee)."
+)
+
+
+def adapter_from_env(env: Optional[Dict[str, str]] = None) -> ProviderAdapter:
+    env = dict(os.environ if env is None else env)
+    provider = env.get("LLM_PROVIDER", "").strip().lower()
+    if provider not in PROVIDERS:
+        raise LiveProviderError(f"LLM_PROVIDER must be one of {sorted(PROVIDERS)}, got {provider!r}")
+    timeout = float(env.get("LLM_TIMEOUT_SECONDS") or 60)
+    return PROVIDERS[provider](model=env.get("LLM_MODEL", "").strip(),
+                               api_key=env.get("LLM_API_KEY", "").strip(),
+                               timeout=timeout)
+
+
+class LiveExtractor:
+    name = "live"
+
+    def __init__(self, adapter: ProviderAdapter):
+        self.adapter = adapter
+
+    def extract(self, source: str, text: str) -> List[FieldRecord]:
+        raw = self.adapter.complete(SYSTEM_PROMPT, f"Document ({source}):\n{text}")
+        try:
+            data = json.loads(raw)
+            items = data["fields"]
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise LiveProviderError(f"provider returned non-conforming JSON for {source}") from exc
+        records: List[FieldRecord] = []
+        for item in items:
+            name = item.get("name")
+            if name not in ALLOWED_FIELDS:
+                raise LiveProviderError(f"provider returned unknown field {name!r}")
+            value = str(item.get("value", "")).strip()
+            excerpt = str(item.get("excerpt", ""))
+            if name == "legal_clause" and value.lower() == "none":
+                continue  # "none" is not a clause; mirrors the mock rule
+            records.append(FieldRecord(name, value, excerpt, source))
+        records = verify_excerpts(text, records)
+        for rec in records:
+            _check_value_against_excerpt(rec)
+        return records
+
+
+def _check_value_against_excerpt(rec: FieldRecord) -> None:
+    """The claimed value must be exactly what the excerpt says under the deterministic rules."""
+    parsed = parse_line(rec.excerpt)
+    claimed = rec.value.replace(",", "") if rec.name == "list_value" else rec.value
+    if parsed is None or parsed[0] != rec.name or parsed[1] != claimed:
+        raise ExcerptVerificationError(
+            f"value {rec.value!r} for '{rec.name}' in {rec.source} does not match its excerpt {rec.excerpt!r}"
+        )
+
+
+# --------------------------------------------------------------------------- intake
+
+@dataclass
+class Intake:
+    deal_id: str
+    crm: Dict[str, str]
+    documents: List[Dict[str, str]]  # [{"name", "sha256"}]
+    records: List[FieldRecord]
+    missing: List[str] = field(default_factory=list)
+    mismatches: List[str] = field(default_factory=list)
+    terms: Optional[DealTerms] = None
+    legal_clauses: Tuple[str, ...] = ()
+
+    @property
+    def status(self) -> str:
+        if self.missing:
+            return "BLOCKED_MISSING_DATA"
+        if self.mismatches:
+            return "BLOCKED_RECONCILIATION"
+        return "OK"
+
+
+def load_crm_rows(path: Path) -> Dict[str, Dict[str, str]]:
+    with Path(path).open(newline="", encoding="utf-8") as fh:
+        return {row["deal_id"]: row for row in csv.DictReader(fh)}
+
+
+def document_paths(deal_id: str, data_dir: Path, crm: Dict[str, str], amendments: Sequence[str]) -> List[Path]:
+    docs = data_dir / "deal_documents"
+    paths = [docs / f"{deal_id}_order_form.txt"]
+    agreement = docs / f"{deal_id}_partner_agreement.txt"
+    # Load the agreement whenever it exists or the CRM names a partner. If it exists but the CRM has
+    # no partner_id, the mismatch check below reports it.
+    if crm.get("partner_id", "").strip() or agreement.exists():
+        paths.append(agreement)
+    paths.extend(docs / name for name in amendments)
+    return paths
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _sched_months(records: Sequence[FieldRecord]) -> List[Tuple[int, int, Decimal]]:
+    out = []
+    for r in records:
+        start, end, pct = r.value.split(",")
+        out.append((int(start), int(end), to_decimal(pct) / Decimal(100)))
+    return out
+
+
+def load_intake(deal_id: str, data_dir: Path, crm: Dict[str, str], extractor,
+                amendments: Sequence[str] = ()) -> Intake:
+    """Extract, verify and reconcile all documents for one deal against its CRM row."""
+    data_dir = Path(data_dir)
+    paths = document_paths(deal_id, data_dir, crm, amendments)
+    docs_meta: List[Dict[str, str]] = []
+    records: List[FieldRecord] = []
+    texts: Dict[str, str] = {}
+    for path in paths:
+        if not path.exists():
+            # Recorded as missing below, not silently skipped.
+            records.append(FieldRecord("_document_missing", path.name, path.name, path.name))
+            continue
+        text = path.read_text(encoding="utf-8")
+        texts[path.name] = text
+        docs_meta.append({"name": path.name, "sha256": _sha256_file(path)})
+        records.extend(extractor.extract(path.name, text))
+
+    intake = Intake(deal_id=deal_id, crm=dict(crm), documents=docs_meta, records=records)
+
+    missing_docs = [r.value for r in records if r.name == "_document_missing"]
+    intake.missing.extend(f"document not found: {n}" for n in missing_docs)
+    intake.records = [r for r in records if r.name != "_document_missing"]
+
+    def by(name: str, source_filter=None) -> List[FieldRecord]:
+        return [r for r in intake.records if r.name == name and (source_filter is None or source_filter(r))]
+
+    # Document must reference this deal
+    for r in by("deal_reference"):
+        if r.value != deal_id:
+            intake.mismatches.append(f"{r.source} references {r.value}, expected {deal_id}")
+
+    # Term and list value: document is evidence, CRM must agree
+    terms_recs = by("term_months")
+    list_recs = by("list_value")
+    headline_recs = by("headline_discount_pct")
+    if not terms_recs:
+        intake.missing.append("term_months (order form)")
+    if not list_recs:
+        intake.missing.append("list_value (order form)")
+    if not headline_recs:
+        intake.missing.append("headline_discount_pct (order form)")
+    if not crm.get("term_months", "").strip():
+        intake.missing.append("term_months (CRM)")
+    if not crm.get("list_value_usd", "").strip():
+        intake.missing.append("list_value_usd (CRM)")
+    if not crm.get("headline_discount_pct", "").strip():
+        intake.missing.append("headline_discount_pct (CRM)")
+    if not crm.get("direct_delivery_cost_usd", "").strip():
+        intake.missing.append("direct_delivery_cost_usd (CRM)")
+
+    # Every record (order form AND amendments) must agree with the CRM, not just the first one.
+    if crm.get("term_months", "").strip():
+        for r in terms_recs:
+            if int(r.value) != int(crm["term_months"]):
+                intake.mismatches.append(f"term in {r.source}: {r.value} vs CRM {crm['term_months']}")
+    if crm.get("list_value_usd", "").strip():
+        for r in list_recs:
+            if to_decimal(r.value) != to_decimal(crm["list_value_usd"]):
+                intake.mismatches.append(f"list value in {r.source}: {r.value} vs CRM {crm['list_value_usd']}")
+    if crm.get("headline_discount_pct", "").strip():
+        for r in headline_recs:
+            if to_decimal(r.value) != to_decimal(crm["headline_discount_pct"]):
+                intake.mismatches.append(
+                    f"headline discount in {r.source}: {r.value}% vs CRM {crm['headline_discount_pct']}%"
+                )
+
+    # Paid schedule: latest amendment with a schedule replaces the order-form schedule in full
+    sched_source = None
+    for name in amendments:
+        recs = by("paid_schedule", lambda r, n=name: r.source == n)
+        if recs:
+            sched_source = recs
+    if sched_source is None:
+        sched_source = by("paid_schedule", lambda r: r.source == f"{deal_id}_order_form.txt")
+
+    term_months = int(terms_recs[0].value) if terms_recs else None
+    fractions: Optional[List[Decimal]] = None
+    if not sched_source:
+        intake.missing.append("paid_schedule (order form)")
+    elif term_months:
+        coverage = [0] * term_months
+        fractions = [Decimal(0)] * term_months
+        ok = True
+        for start, end, frac in _sched_months(sched_source):
+            if not (1 <= start <= end <= term_months):
+                intake.mismatches.append(f"paid schedule {start}-{end} outside term of {term_months} months")
+                ok = False
+                break
+            for m in range(start, end + 1):
+                coverage[m - 1] += 1
+                fractions[m - 1] = frac
+        if ok and any(c != 1 for c in coverage):
+            intake.missing.append("paid_schedule does not cover each month exactly once")
+            fractions = None
+
+    # Partner commission
+    commission_recs = by("partner_commission_pct")
+    partner_id = crm.get("partner_id", "").strip()
+    commission = Decimal(0)
+    if partner_id:
+        if not commission_recs:
+            intake.missing.append(f"partner_commission_pct (partner agreement for {partner_id})")
+        else:
+            commission = to_decimal(commission_recs[0].value)
+    elif commission_recs:
+        intake.mismatches.append("partner agreement present but CRM has no partner_id")
+
+    intake.legal_clauses = tuple(r.value for r in by("legal_clause"))
+
+    if not intake.missing and not intake.mismatches and term_months and fractions is not None:
+        try:
+            intake.terms = DealTerms(
+                deal_id=deal_id,
+                term_months=term_months,
+                list_value=to_decimal(list_recs[0].value),
+                headline_discount_pct=to_decimal(crm["headline_discount_pct"]),
+                paid_month_fractions=tuple(fractions),
+                partner_commission_pct=commission,
+                direct_delivery_cost=to_decimal(crm["direct_delivery_cost_usd"]),
+            )
+            intake.terms.validate()
+        except InvalidTermsError as exc:
+            intake.mismatches.append(f"invalid terms: {exc}")
+            intake.terms = None
+    return intake
+
+
+# --------------------------------------------------------------------------- CLI
+
+def _main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Extract and reconcile terms for one deal.")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--mock", action="store_true", help="use deterministic mock extraction")
+    mode.add_argument("--live", action="store_true", help="use configured live LLM provider (no fallback)")
+    parser.add_argument("deal_id")
+    parser.add_argument("--data-dir", default=str(REPO_ROOT / "data"))
+    args = parser.parse_args(argv)
+
+    crm = load_crm_rows(Path(args.data_dir) / "crm_accounts.csv")
+    if args.deal_id not in crm:
+        print(f"unknown deal {args.deal_id}", file=sys.stderr)
+        return 2
+    try:
+        extractor = MockExtractor() if args.mock else LiveExtractor(adapter_from_env())
+        intake = load_intake(args.deal_id, Path(args.data_dir), crm[args.deal_id], extractor)
+    except ExtractionError as exc:
+        print(f"EXTRACTION FAILED: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps({
+        "deal_id": intake.deal_id,
+        "status": intake.status,
+        "missing": intake.missing,
+        "mismatches": intake.mismatches,
+        "records": [r.__dict__ for r in intake.records],
+    }, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main())

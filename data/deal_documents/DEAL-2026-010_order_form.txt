@@ -1,0 +1,9 @@
+ORDER FORM - DealDesk AI Workbench (SYNTHETIC DEMO DOCUMENT)
+Order Form Reference: DEAL-2026-010
+Customer: Lakeview Foods (synthetic)
+Product: DealDesk Platform Standard (DDW-PLATFORM-STD)
+Term: 12 months
+Headline Discount: 10.00%
+Paid Schedule:
+Months 1-12: 100% of monthly fee
+Legal Clause: none
