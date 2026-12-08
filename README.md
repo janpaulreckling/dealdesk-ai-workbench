@@ -5,6 +5,8 @@
 >
 > **Interactive app (Streamlit Community Cloud):** https://janpaulreckling-dealdesk-ai-workbench-app-ybhmeu.streamlit.app/
 
+[![Signature deal in the live workbench: 15% headline, 36.25% effective discount, 62.55% DCM](docs/assets/workbench-preview.png)](https://janpaulreckling-dealdesk-ai-workbench-app-ybhmeu.streamlit.app/)
+
 A deal-desk workbench that reconciles commercial terms from deal documents, computes the deal economics deterministically, and routes each deal to the right approval tier, with an audit trail and a CRM sync.
 
 ## The signature demo: "The 15% Discount That Was Really 36.25%"
