@@ -1,5 +1,6 @@
 {
   "version": "1.0.0",
+  "policy_status": "prototype_default_policy",
   "description": "Negotiation levers for Deal Desk guidance. Each lever shows how it moves the effective discount and the approval path. Levers that increase effective discount are flagged so the approver sees the real cost of a 'small' concession.",
   "levers": [
     {
@@ -44,5 +45,23 @@
       "effect_on_effective_discount": "none",
       "approval_impact": "Opens the independent Legal Counsel track. Financial tier unchanged."
     }
-  ]
+  ],
+  "offer_constraints": {
+    "status": "prototype_default_policy",
+    "target_tier": "Deal Desk Analyst",
+    "headline_floor_pct": "10.00",
+    "max_headline_reduction_pts": "5.00",
+    "headline_step_pts": "2.50",
+    "max_offers": 3,
+    "search_levers": [
+      "free_months_reduction",
+      "headline_discount_adjustment",
+      "restore_implementation_fee",
+      "payment_terms",
+      "sla_tier"
+    ],
+    "not_modeled": [
+      "partner_commission_change: fixed at the contracted percentage; a change needs explicit partner authorization and is not searched"
+    ]
+  }
 }

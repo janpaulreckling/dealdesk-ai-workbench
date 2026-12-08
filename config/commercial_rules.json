@@ -43,5 +43,23 @@
     "no_self_approval": true,
     "legal_reviewer_must_differ_from_submitter": true,
     "approver_must_differ_from_legal_reviewer": true
+  },
+  "prototype_default_policy": {
+    "status": "prototype_default_policy",
+    "note": "Configurable reference values for the prototype (financing cost, SLA surcharge, default terms). They are NOT company policy; replace them with approved values before any real use.",
+    "cost_of_capital_pct_annual": "10.00",
+    "baseline_net_days": 30,
+    "default_payment_terms": "Net-30",
+    "default_sla_tier": "standard",
+    "sla_surcharge_usd": {
+      "standard": "0.00",
+      "custom_sla": "6000.00"
+    },
+    "payment_terms_allowed": [
+      "Net-30",
+      "Net-45",
+      "Net-60",
+      "Net-90"
+    ]
   }
 }

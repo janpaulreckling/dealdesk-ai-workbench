@@ -42,6 +42,11 @@ ALLOWED_FIELDS = (
     "paid_schedule",  # value: "start,end,pct"
     "partner_commission_pct",
     "legal_clause",
+    "free_months_prose",  # value: "first:N" | "last:N" | "unspecified:N"
+    "payment_terms",  # value: "Net-30" | "Net-45" | "Net-60" | "Net-90"
+    "sla_tier",  # value: "standard" | "custom_sla"
+    "implementation_fee_list",  # value: decimal string, no thousands separators
+    "implementation_fee_waived",  # value: "yes" (or "no": recorded, no effect)
 )
 
 
@@ -90,7 +95,69 @@ _MOCK_RULES = [
     ("paid_schedule", re.compile(r"^Months? (\d+)(?:-(\d+))?: (\d+(?:\.\d+)?)% of monthly fee")),
     ("partner_commission_pct", re.compile(r"^Partner Commission: (\d+\.\d{2})% of Realized Net Revenue$")),
     ("legal_clause", re.compile(r"^Legal Clause: (.+)$")),
+    ("payment_terms", re.compile(r"^Payment Terms: (Net-\d+)$")),
+    ("sla_tier", re.compile(r"^Support SLA: (standard|custom_sla)$")),
+    ("implementation_fee_list", re.compile(r"^Implementation Fee: USD ([\d,]+\.\d{2})$")),
+    ("implementation_fee_waived", re.compile(r"^Implementation Fee Waived: (yes|no)$")),
 ]
+
+# Number words one..twelve or digits.
+_NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+}
+_N = r"(\d+|" + "|".join(_NUMBER_WORDS) + r")"
+_FREE = r"(?:free|at no charge|waived|complimentary|no[- ]charge)"
+
+
+def _num(token: str) -> int:
+    token = token.lower()
+    return int(token) if token.isdigit() else _NUMBER_WORDS[token]
+
+
+# Prose rules: re.search over a line (not anchored). Each returns (field, value) or None; the verbatim
+# matched text is the excerpt. Order matters only for readability: identical (field, value) pairs on one
+# line are de-duplicated.
+_PROSE_RULES = [
+    (re.compile(rf"\b(first|last)\s+{_N}\s+months?\b[^.;]{{0,80}}?\b{_FREE}\b", re.I),
+     lambda m: ("free_months_prose", f"{m.group(1).lower()}:{_num(m.group(2))}")),
+    (re.compile(rf"\bwaives?\s+(?:all\s+)?(?:fees|charges)\s+for\s+the\s+(first|last)\s+{_N}\s+months?\b", re.I),
+     lambda m: ("free_months_prose", f"{m.group(1).lower()}:{_num(m.group(2))}")),
+    (re.compile(rf"\b{_N}\s+(?:complimentary|free|no[- ]charge)\s+months?\b", re.I),
+     lambda m: ("free_months_prose", f"unspecified:{_num(m.group(1))}")),
+    (re.compile(r"\b(\d+)[- ]day\s+(?:free|complimentary)\s+period\b", re.I),
+     lambda m: ("free_months_prose", f"unspecified:{int(m.group(1)) // 30}") if int(m.group(1)) % 30 == 0 and int(m.group(1)) > 0 else None),
+    (re.compile(r"\bpayable\s+within\s+(30|45|60|90)\s+days\b", re.I),
+     lambda m: ("payment_terms", f"Net-{m.group(1)}")),
+    (re.compile(r"\bcustom\s+service\s+level\s+agreement\b", re.I),
+     lambda m: ("sla_tier", "custom_sla")),
+    (re.compile(r"\b(?:implementation|onboarding)\s+fee\s+(?:is\s+|are\s+)?waived\b(?!\s*:)", re.I),
+     lambda m: ("implementation_fee_waived", "yes")),
+]
+
+
+def parse_all(raw: str) -> List[Tuple[str, str, str]]:
+    """All deterministic matches on one line as (field, normalized value, verbatim excerpt).
+
+    Anchored rules use the whole stripped line as excerpt; prose rules use the matched text.
+    'Legal Clause: none' is returned as ('legal_clause', 'none', line); callers decide how to treat it.
+    """
+    line = raw.strip()
+    out: List[Tuple[str, str, str]] = []
+    anchored = parse_line(line)
+    if anchored:
+        out.append((anchored[0], anchored[1], line))
+    seen = {(n, v) for n, v, _ in out}
+    for pattern, fn in _PROSE_RULES:
+        m = pattern.search(line)
+        if not m:
+            continue
+        res = fn(m)
+        if res is None or res in seen:
+            continue
+        seen.add(res)
+        out.append((res[0], res[1], m.group(0)))
+    return out
 
 
 def parse_line(raw: str) -> Optional[Tuple[str, str]]:
@@ -107,7 +174,7 @@ def parse_line(raw: str) -> Optional[Tuple[str, str]]:
             return name, f"{m.group(1)},{m.group(2) or m.group(1)},{m.group(3)}"
         if name == "legal_clause":
             return name, m.group(1).strip()
-        if name == "list_value":
+        if name in ("list_value", "implementation_fee_list"):
             return name, m.group(1).replace(",", "")
         return name, m.group(1)
     return None
@@ -119,13 +186,10 @@ class MockExtractor:
     def extract(self, source: str, text: str) -> List[FieldRecord]:
         records: List[FieldRecord] = []
         for raw in text.splitlines():
-            parsed = parse_line(raw)
-            if parsed is None:
-                continue
-            name, value = parsed
-            if name == "legal_clause" and value.lower() == "none":
-                continue
-            records.append(FieldRecord(name, value, raw.strip(), source))
+            for name, value, excerpt in parse_all(raw):
+                if name == "legal_clause" and value.lower() == "none":
+                    continue
+                records.append(FieldRecord(name, value, excerpt, source))
         return verify_excerpts(text, records)
 
 
@@ -188,7 +252,12 @@ SYSTEM_PROMPT = (
     '{"fields":[{"name":..., "value":..., "excerpt":...}]}. '
     f"Allowed names: {', '.join(ALLOWED_FIELDS)}. "
     "excerpt must be copied character-for-character from the document. "
-    "paid_schedule value is 'start,end,pct' (1-based months, pct = percent of monthly fee)."
+    "paid_schedule value is 'start,end,pct' (1-based months, pct = percent of monthly fee). "
+    "Free months stated in prose (e.g. 'first two months free', 'waives all fees for the last two months', "
+    "'three complimentary months', '90-day free period') must be reported as free_months_prose with value "
+    "'first:N', 'last:N' or 'unspecified:N' (N = number of months, digits). "
+    "payment_terms value is Net-30/Net-45/Net-60/Net-90; sla_tier value is standard or custom_sla; "
+    "implementation_fee_list is a decimal without thousands separators; implementation_fee_waived value is 'yes'."
 )
 
 
@@ -234,9 +303,8 @@ class LiveExtractor:
 
 def _check_value_against_excerpt(rec: FieldRecord) -> None:
     """The claimed value must be exactly what the excerpt says under the deterministic rules."""
-    parsed = parse_line(rec.excerpt)
-    claimed = rec.value.replace(",", "") if rec.name == "list_value" else rec.value
-    if parsed is None or parsed[0] != rec.name or parsed[1] != claimed:
+    claimed = rec.value.replace(",", "") if rec.name in ("list_value", "implementation_fee_list") else rec.value
+    if not any(n == rec.name and v == claimed for n, v, _ in parse_all(rec.excerpt)):
         raise ExcerptVerificationError(
             f"value {rec.value!r} for '{rec.name}' in {rec.source} does not match its excerpt {rec.excerpt!r}"
         )
@@ -254,6 +322,7 @@ class Intake:
     mismatches: List[str] = field(default_factory=list)
     terms: Optional[DealTerms] = None
     legal_clauses: Tuple[str, ...] = ()
+    notes: List[str] = field(default_factory=list)  # assumptions and defaults applied (never blocking)
 
     @property
     def status(self) -> str:
@@ -293,9 +362,48 @@ def _sched_months(records: Sequence[FieldRecord]) -> List[Tuple[int, int, Decima
     return out
 
 
+_CONCESSION_WORDS = re.compile(
+    r"\b(?:free|complimentary|no[- ]charge|waive\w*|defer\w*|credit\w*|rebate\w*|discount\w*)\b", re.I)
+# Name/label lines: a keyword inside a company name ("... Free Months Inc") is not contract language.
+# Prose rules still run on these lines, so a real concession hidden there is still extracted.
+_LABEL_LINE = re.compile(r"^(?:Customer|Product|Partner|Agreement Reference|Amendment Reference):", re.I)
+
+
+def _policy_from_repo() -> dict:
+    path = REPO_ROOT / "config" / "commercial_rules.json"
+    return json.loads(path.read_text(encoding="utf-8"))["prototype_default_policy"]
+
+
+def unparsed_concession_lines(source: str, text: str, records: Sequence[FieldRecord]) -> List[str]:
+    """Non-empty lines with concession language that no extracted record covers (any extractor)."""
+    excerpts = [normalize_ws(r.excerpt) for r in records if r.source == source and r.excerpt]
+    out: List[str] = []
+    for raw in text.splitlines():
+        line = normalize_ws(raw)
+        if not line or not _CONCESSION_WORDS.search(line):
+            continue
+        if _LABEL_LINE.match(line):
+            continue
+        if any(ex in line for ex in excerpts):
+            continue
+        out.append(line)
+    return out
+
+
+def _free_positions(spec: str, term_months: int) -> List[int]:
+    """0-based month indexes for a 'first:N' / 'last:N' / 'unspecified:N' value (unspecified = trailing)."""
+    kind, n = spec.split(":")
+    n = min(int(n), term_months)
+    return list(range(n)) if kind == "first" else list(range(term_months - n, term_months))
+
+
 def load_intake(deal_id: str, data_dir: Path, crm: Dict[str, str], extractor,
-                amendments: Sequence[str] = ()) -> Intake:
-    """Extract, verify and reconcile all documents for one deal against its CRM row."""
+                amendments: Sequence[str] = (), policy: Optional[Dict] = None) -> Intake:
+    """Extract, verify and reconcile all documents for one deal against its CRM row.
+
+    `policy` supplies the prototype defaults (payment terms, SLA); None loads config/commercial_rules.json.
+    """
+    policy = policy if policy is not None else _policy_from_repo()
     data_dir = Path(data_dir)
     paths = document_paths(deal_id, data_dir, crm, amendments)
     docs_meta: List[Dict[str, str]] = []
@@ -316,6 +424,11 @@ def load_intake(deal_id: str, data_dir: Path, crm: Dict[str, str], extractor,
     missing_docs = [r.value for r in records if r.name == "_document_missing"]
     intake.missing.extend(f"document not found: {n}" for n in missing_docs)
     intake.records = [r for r in records if r.name != "_document_missing"]
+
+    # Unparsed-concession guard: free/waive/credit/... language that no record covers blocks the deal.
+    for name, text in texts.items():
+        for line in unparsed_concession_lines(name, text, intake.records):
+            intake.mismatches.append(f"unrecognized concession language in {name}: '{line}'")
 
     def by(name: str, source_filter=None) -> List[FieldRecord]:
         return [r for r in intake.records if r.name == name and (source_filter is None or source_filter(r))]
@@ -389,6 +502,60 @@ def load_intake(deal_id: str, data_dir: Path, crm: Dict[str, str], extractor,
             intake.missing.append("paid_schedule does not cover each month exactly once")
             fractions = None
 
+    # Free months stated in prose: reconcile per document against that document's own schedule.
+    prose_by_doc: Dict[str, List[str]] = {}
+    for r in by("free_months_prose"):
+        prose_by_doc.setdefault(r.source, []).append(r.value)
+    for doc, specs in prose_by_doc.items():
+        prose_n = sum(int(v.split(":")[1]) for v in specs)
+        doc_sched = by("paid_schedule", lambda r, d=doc: r.source == d)
+        if doc_sched:
+            sched_free = sum(e - s_ + 1 for s_, e, f in _sched_months(doc_sched) if f == 0)
+            if sched_free == prose_n:
+                continue
+            # Strict: a schedule and prose that disagree block the deal until clarified (never waved through).
+            intake.mismatches.append(
+                f"free months in {doc}: prose says {prose_n}, schedule shows {sched_free}")
+            continue
+        else:
+            note = (f"{doc}: prose grants {prose_n} free month(s) ({', '.join(specs)}) and the document has no "
+                    "schedule; positions taken from the prose, trailing months assumed when unspecified")
+        if term_months:
+            if fractions is None and not sched_source:
+                fractions = [Decimal(1)] * term_months
+                if "paid_schedule (order form)" in intake.missing:
+                    intake.missing.remove("paid_schedule (order form)")
+            if fractions is not None:
+                for spec in specs:
+                    for i in _free_positions(spec, term_months):
+                        fractions[i] = Decimal(0)
+                intake.notes.append(note)
+
+    # Optional commercial terms with prototype defaults (the CRM has no columns for them).
+    def single(name: str, default: str, label: str) -> str:
+        recs = by(name)
+        values = sorted({r.value for r in recs})
+        if len(values) > 1:
+            intake.mismatches.append(f"{label} conflicts between documents: {', '.join(values)}")
+            return default
+        if values:
+            return values[0]
+        intake.notes.append(f"{label} not stated in documents: {default} (prototype default) applied")
+        return default
+
+    payment_terms = single("payment_terms", policy["default_payment_terms"], "payment_terms")
+    sla_tier = single("sla_tier", policy["default_sla_tier"], "sla_tier")
+    fee_recs = by("implementation_fee_list")
+    fee_values = sorted({r.value for r in fee_recs})
+    if len(fee_values) > 1:
+        intake.mismatches.append(f"implementation_fee_list conflicts between documents: {', '.join(fee_values)}")
+    onboarding_fee = to_decimal(fee_values[0]) if fee_values else Decimal(0)
+    if not fee_values:
+        intake.notes.append("implementation_fee_list not stated in documents: 0 (prototype default) applied")
+    waived = any(r.value == "yes" for r in by("implementation_fee_waived"))
+    if waived and not fee_values:
+        intake.notes.append("implementation fee waived but no list fee stated: waiver has no monetary effect")
+
     # Partner commission
     commission_recs = by("partner_commission_pct")
     partner_id = crm.get("partner_id", "").strip()
@@ -413,6 +580,10 @@ def load_intake(deal_id: str, data_dir: Path, crm: Dict[str, str], extractor,
                 paid_month_fractions=tuple(fractions),
                 partner_commission_pct=commission,
                 direct_delivery_cost=to_decimal(crm["direct_delivery_cost_usd"]),
+                onboarding_fee_list=onboarding_fee,
+                waived_implementation_fee=waived,
+                sla_tier=sla_tier,
+                payment_terms=payment_terms,
             )
             intake.terms.validate()
         except InvalidTermsError as exc:
@@ -447,6 +618,7 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
         "status": intake.status,
         "missing": intake.missing,
         "mismatches": intake.mismatches,
+        "notes": intake.notes,
         "records": [r.__dict__ for r in intake.records],
     }, indent=2, ensure_ascii=False))
     return 0

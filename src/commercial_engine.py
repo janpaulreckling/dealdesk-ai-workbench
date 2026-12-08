@@ -61,6 +61,11 @@ class Config:
     def tier_order(self) -> List[str]:
         return list(self.matrix["tier_order"])
 
+    @property
+    def policy(self) -> dict:
+        """Prototype default policy (config/commercial_rules.json). Reference values, not company policy."""
+        return self.rules["prototype_default_policy"]
+
     def rank(self, tier: str) -> int:
         return self.tier_order.index(tier)
 
@@ -123,7 +128,7 @@ def _norm(value: Decimal) -> str:
 
 def material_payload(terms: DealTerms, legal_clauses: Sequence[str], documents: Sequence[dict]) -> dict:
     return {
-        "schema": "deal-material/1",
+        "schema": "deal-material/2",
         "deal_id": terms.deal_id,
         "term_months": terms.term_months,
         "list_value": _norm(terms.list_value),
@@ -131,6 +136,10 @@ def material_payload(terms: DealTerms, legal_clauses: Sequence[str], documents: 
         "paid_month_fractions": [_norm(f) for f in terms.paid_month_fractions],
         "partner_commission_pct": _norm(terms.partner_commission_pct),
         "direct_delivery_cost": _norm(terms.direct_delivery_cost),
+        "onboarding_fee_list": _norm(terms.onboarding_fee_list),
+        "waived_implementation_fee": bool(terms.waived_implementation_fee),
+        "sla_tier": terms.sla_tier,
+        "payment_terms": terms.payment_terms,
         "legal_clauses": sorted(legal_clauses),
         "documents": sorted(
             ({"name": d["name"], "sha256": d["sha256"]} for d in documents), key=lambda d: d["name"]
@@ -164,7 +173,7 @@ class Evaluation:
 
 
 def evaluate(terms: DealTerms, legal_clauses: Sequence[str], documents: Sequence[dict], config: Config) -> Evaluation:
-    waterfall = compute_waterfall(terms)
+    waterfall = compute_waterfall(terms, config.policy)
     routing = route(waterfall, terms.partner_commission_pct, legal_clauses, config)
     payload = material_payload(terms, legal_clauses, documents)
     return Evaluation(terms.deal_id, waterfall, routing, tuple(legal_clauses), deal_version_hash(payload), payload)
@@ -252,7 +261,7 @@ class DealService:
 
     def _ingest(self, deal_id: str, actor_id: str, amendments: List[str]) -> Optional[Evaluation]:
         crm = self.crm_rows[deal_id]
-        intake = load_intake(deal_id, self.data_dir, crm, self.extractor, amendments)
+        intake = load_intake(deal_id, self.data_dir, crm, self.extractor, amendments, self.config.policy)
         self._audit_intake("INTAKE_EXTRACTED", actor_id, deal_id, intake)
 
         if intake.status != "OK":
@@ -281,6 +290,7 @@ class DealService:
                         for r in intake.records],
             "missing": intake.missing,
             "mismatches": intake.mismatches,
+            "notes": intake.notes,
         })
 
     def _eval_payload(self, ev: Evaluation) -> dict:
@@ -407,7 +417,7 @@ class DealService:
 
         amendments = json.loads(row["amendments_json"]) + [amendment]
         crm = self.crm_rows[deal_id]
-        intake = load_intake(deal_id, self.data_dir, crm, self.extractor, amendments)
+        intake = load_intake(deal_id, self.data_dir, crm, self.extractor, amendments, self.config.policy)
         old_hash = row["version_hash"]
         old_layers = json.loads(row["evaluation_json"])["layers"]
 
@@ -501,4 +511,8 @@ def _terms_dict(terms: DealTerms) -> dict:
         "paid_month_fractions": [_norm(f) for f in terms.paid_month_fractions],
         "partner_commission_pct": _norm(terms.partner_commission_pct),
         "direct_delivery_cost": _norm(terms.direct_delivery_cost),
+        "onboarding_fee_list": _norm(terms.onboarding_fee_list),
+        "waived_implementation_fee": bool(terms.waived_implementation_fee),
+        "sla_tier": terms.sla_tier,
+        "payment_terms": terms.payment_terms,
     }
