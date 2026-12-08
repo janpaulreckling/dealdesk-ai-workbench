@@ -98,6 +98,21 @@ def test_prose_free_months_without_any_schedule_use_trailing_months_and_note(tmp
     assert any("trailing months assumed" in n for n in intake.notes)
 
 
+def test_concession_sentence_appended_to_a_record_line_is_not_waved_through(tmp_path):
+    body = "Paid Schedule:\nMonths 1-12: 100% of monthly fee. The supplier will credit back the first quarter."
+    intake = _intake_with_body(tmp_path, body)
+    assert intake.status == "BLOCKED_RECONCILIATION"
+    assert any("credit back the first quarter" in m for m in intake.mismatches)
+
+
+def test_concession_sentence_appended_to_legal_clause_line_is_not_waved_through(tmp_path):
+    body = ("Paid Schedule:\nMonths 1-12: 100% of monthly fee\n"
+            "Legal Clause: none. The supplier waives the first quarter.")
+    intake = _intake_with_body(tmp_path, body)
+    assert intake.status == "BLOCKED_RECONCILIATION"
+    assert any("waives the first quarter" in m for m in intake.mismatches)
+
+
 def test_unparsed_concession_guard_blocks_unknown_phrasing(tmp_path):
     body = "Paid Schedule:\nMonths 1-12: 100% of monthly fee\nThe supplier will credit back the first quarter."
     intake = _intake_with_body(tmp_path, body)

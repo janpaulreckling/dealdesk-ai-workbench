@@ -92,7 +92,7 @@ _MOCK_RULES = [
     ("term_months", re.compile(r"^Term: (\d+) months$")),
     ("list_value", re.compile(r"^List Value: USD ([\d,]+\.\d{2})$")),
     ("headline_discount_pct", re.compile(r"^Headline Discount: (\d+\.\d{2})%$")),
-    ("paid_schedule", re.compile(r"^Months? (\d+)(?:-(\d+))?: (\d+(?:\.\d+)?)% of monthly fee")),
+    ("paid_schedule", re.compile(r"^Months? (\d+)(?:-(\d+))?: (\d+(?:\.\d+)?)% of monthly fee(?: \([^)]*\))?")),
     ("partner_commission_pct", re.compile(r"^Partner Commission: (\d+\.\d{2})% of Realized Net Revenue$")),
     ("legal_clause", re.compile(r"^Legal Clause: (.+)$")),
     ("payment_terms", re.compile(r"^Payment Terms: (Net-\d+)$")),
@@ -144,9 +144,9 @@ def parse_all(raw: str) -> List[Tuple[str, str, str]]:
     """
     line = raw.strip()
     out: List[Tuple[str, str, str]] = []
-    anchored = parse_line(line)
+    anchored = _match_anchored(line)
     if anchored:
-        out.append((anchored[0], anchored[1], line))
+        out.append(anchored)
     seen = {(n, v) for n, v, _ in out}
     for pattern, fn in _PROSE_RULES:
         m = pattern.search(line)
@@ -160,24 +160,37 @@ def parse_all(raw: str) -> List[Tuple[str, str, str]]:
     return out
 
 
-def parse_line(raw: str) -> Optional[Tuple[str, str]]:
-    """Apply the deterministic rules to one line. Returns (field, normalized value) or None.
+def _match_anchored(line: str) -> Optional[Tuple[str, str, str]]:
+    """Anchored rule on one stripped line: (field, normalized value, verbatim excerpt) or None.
 
-    'Legal Clause: none' returns ('legal_clause', 'none'); callers decide how to treat it.
+    The excerpt is the span the rule matched, not the whole line, so text appended to a record's line
+    (e.g. "Months 1-12: 100% of monthly fee. The supplier will credit back ...") stays outside every
+    excerpt and is caught by the unparsed-concession guard. Legal clauses are the exception: their
+    pattern captures to end of line by design, so the whole line is the clause.
     """
-    line = raw.strip()
     for name, pattern in _MOCK_RULES:
         m = pattern.match(line)
         if not m:
             continue
         if name == "paid_schedule":
-            return name, f"{m.group(1)},{m.group(2) or m.group(1)},{m.group(3)}"
-        if name == "legal_clause":
-            return name, m.group(1).strip()
-        if name in ("list_value", "implementation_fee_list"):
-            return name, m.group(1).replace(",", "")
-        return name, m.group(1)
+            value = f"{m.group(1)},{m.group(2) or m.group(1)},{m.group(3)}"
+        elif name == "legal_clause":
+            return name, m.group(1).strip(), line
+        elif name in ("list_value", "implementation_fee_list"):
+            value = m.group(1).replace(",", "")
+        else:
+            value = m.group(1)
+        return name, value, m.group(0)
     return None
+
+
+def parse_line(raw: str) -> Optional[Tuple[str, str]]:
+    """Apply the deterministic rules to one line. Returns (field, normalized value) or None.
+
+    'Legal Clause: none' returns ('legal_clause', 'none'); callers decide how to treat it.
+    """
+    found = _match_anchored(raw.strip())
+    return (found[0], found[1]) if found else None
 
 
 class MockExtractor:
@@ -374,9 +387,28 @@ def _policy_from_repo() -> dict:
     return json.loads(path.read_text(encoding="utf-8"))["prototype_default_policy"]
 
 
+def _excerpt_spans(line: str, excerpts: Sequence[str]) -> List[Tuple[int, int]]:
+    spans: List[Tuple[int, int]] = []
+    for ex in excerpts:
+        start = line.find(ex)
+        while start != -1:
+            spans.append((start, start + len(ex)))
+            start = line.find(ex, start + 1)
+    return spans
+
+
 def unparsed_concession_lines(source: str, text: str, records: Sequence[FieldRecord]) -> List[str]:
-    """Non-empty lines with concession language that no extracted record covers (any extractor)."""
-    excerpts = [normalize_ws(r.excerpt) for r in records if r.source == source and r.excerpt]
+    """Non-empty lines with concession language that no extracted record covers (any extractor).
+
+    A concession word counts as covered only when it sits inside a matched excerpt span of the line.
+    Otherwise a sentence appended to a record's line (e.g. "Months 1-12: 100% ... . The supplier will
+    credit back the first quarter.") would be waved through because the record's excerpt matches the line.
+    """
+    # A legal clause whose text carries commercial concession language ("none. The supplier waives ...")
+    # does not cover that language: it is not priced and must not pass as a clause.
+    excerpts = [normalize_ws(r.excerpt) for r in records
+                if r.source == source and r.excerpt
+                and not (r.name == "legal_clause" and _CONCESSION_WORDS.search(r.value))]
     out: List[str] = []
     for raw in text.splitlines():
         line = normalize_ws(raw)
@@ -384,7 +416,9 @@ def unparsed_concession_lines(source: str, text: str, records: Sequence[FieldRec
             continue
         if _LABEL_LINE.match(line):
             continue
-        if any(ex in line for ex in excerpts):
+        spans = _excerpt_spans(line, excerpts)
+        if all(any(s <= m.start() and m.end() <= e for s, e in spans)
+               for m in _CONCESSION_WORDS.finditer(line)):
             continue
         out.append(line)
     return out
@@ -501,6 +535,14 @@ def load_intake(deal_id: str, data_dir: Path, crm: Dict[str, str], extractor,
         if ok and any(c != 1 for c in coverage):
             intake.missing.append("paid_schedule does not cover each month exactly once")
             fractions = None
+
+    # A schedule line that charges anything but 0% must not describe a concession in its parenthetical
+    # (e.g. "100% ... (complimentary)"): the two contradict each other.
+    for r in by("paid_schedule"):
+        start, end, pct = r.value.split(",")
+        if to_decimal(pct) != 0 and _CONCESSION_WORDS.search(r.excerpt):
+            intake.mismatches.append(
+                f"{r.source}: schedule charges {pct}% for months {start}-{end} but describes a concession: '{r.excerpt}'")
 
     # Free months stated in prose: reconcile per document against that document's own schedule.
     prose_by_doc: Dict[str, List[str]] = {}
