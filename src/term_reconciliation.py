@@ -324,7 +324,11 @@ SYSTEM_PROMPT = (
     "payment_terms value is Net-30/Net-45/Net-60/Net-90; sla_tier value is standard or custom_sla; "
     "implementation_fee_list is a decimal without thousands separators; implementation_fee_waived value is 'yes'. "
     "headline_discount_pct value is the number only with two decimals and no % sign (e.g. 15.00). "
-    "list_value value is the number only with two decimals and no currency or thousands separators (e.g. 240000.00)."
+    "list_value value is the number only with two decimals and no currency or thousands separators (e.g. 240000.00). "
+    "Report each document line as its own field entry. Never merge two lines into one excerpt; "
+    "an excerpt is exactly one line copied character-for-character, and the value must appear inside that excerpt. "
+    "Schedule lines such as 'Months 10-12: 0% of monthly fee' are paid_schedule entries only; never report them as free_months_prose. "
+    "free_months_prose is only for free-month sentences in running prose."
 )
 
 
