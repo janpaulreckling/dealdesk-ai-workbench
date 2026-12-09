@@ -258,7 +258,52 @@ class AnthropicAdapter(ProviderAdapter):
             raise LiveProviderError("anthropic response has no text content") from exc
 
 
-PROVIDERS = {"anthropic": AnthropicAdapter}
+class XAIAdapter(ProviderAdapter):
+    """xAI Grok via its OpenAI-compatible chat completions endpoint."""
+
+    provider = "xai"
+    endpoint = "https://api.x.ai/v1/chat/completions"
+
+    def __init__(self, model: str, api_key: str, timeout: float = 60.0):
+        if not model:
+            raise LiveProviderError("LLM_MODEL is not set")
+        if not api_key:
+            raise LiveProviderError("LLM_API_KEY is not set")
+        self.model = model
+        self.api_key = api_key
+        self.timeout = timeout
+
+    def complete(self, system: str, user: str) -> str:
+        body = json.dumps({
+            "model": self.model,
+            "max_tokens": 2048,
+            "temperature": 0,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            self.endpoint,
+            data=body,
+            method="POST",
+            headers={
+                "content-type": "application/json",
+                "authorization": f"Bearer {self.api_key}",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            raise LiveProviderError(f"xai request failed: {exc}") from exc
+        try:
+            return payload["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LiveProviderError("xai response has no text content") from exc
+
+
+PROVIDERS = {"anthropic": AnthropicAdapter, "xai": XAIAdapter}
 
 SYSTEM_PROMPT = (
     "You extract commercial terms from a contract document. Reply with JSON only: "
