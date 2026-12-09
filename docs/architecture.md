@@ -83,6 +83,8 @@ The audit chain and checkpoints are stored on the same machine as the database. 
 
 In live tests against Gemini on paraphrased contract language (such as "ninety-day ramp period" or "waived during the final quarter of the term"), the model correctly inferred the underlying free-month structure. The deterministic verification gate still intentionally rejects these values for automated margin math, because they cannot be independently derived by rule-based checks. In this architecture, the LLM acts as a flagging layer for human review rather than an unverified source of truth for financial calculations.
 
+Limitation: on the repository's holdout and demo documents, the live model added no free-month finding beyond what the deterministic rules already find. Its value so far is limited to paraphrases the rules do not cover, and those are flagged, not used.
+
 ## Meilenstein 2: counter-offers, operator UI, evals
 
 - **New deal fields** (`DealTerms`, defaults keep old constructors working): `onboarding_fee_list`, `waived_implementation_fee`, `sla_tier` (`standard` | `custom_sla`), `payment_terms` (`Net-30/45/60/90`). All four are part of `material_payload` / `deal_version_hash` (schema `deal-material/2`), so changing any of them invalidates approvals. The CRM CSV has no columns for them; when the documents are silent, intake applies the config defaults (Net-30, standard, fee 0) and records "... not stated in documents: ... (prototype default) applied" in `intake.notes` (also in the audit payload and both views).
