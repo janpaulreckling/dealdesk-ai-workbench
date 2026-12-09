@@ -79,6 +79,10 @@ The audit chain and checkpoints are stored on the same machine as the database. 
 - Provider adapters: `anthropic` (Messages API), `xai` (Grok, OpenAI-compatible chat completions) and `gemini` (Google, OpenAI-compatible endpoint; key from `LLM_API_KEY` or `GEMINI_API_KEY`). The adapters are covered by mocked HTTP tests.
 - **Live status:** Gemini answered a live request, but the signature-deal extraction run did **not pass** the excerpt and value checks yet. Failures were format-level (percent sign, merged lines, a derived value `last:3` for a schedule line, and a partner-agreement payment term the deterministic rules do not recognize). The checks rejected each one correctly. The demo numbers therefore come from the deterministic mock only.
 
+### Why the verification gate does not auto-accept LLM values
+
+In live tests against Gemini on paraphrased contract language (such as "ninety-day ramp period" or "waived during the final quarter of the term"), the model correctly inferred the underlying free-month structure. The deterministic verification gate still intentionally rejects these values for automated margin math, because they cannot be independently derived by rule-based checks. In this architecture, the LLM acts as a flagging layer for human review rather than an unverified source of truth for financial calculations.
+
 ## Meilenstein 2: counter-offers, operator UI, evals
 
 - **New deal fields** (`DealTerms`, defaults keep old constructors working): `onboarding_fee_list`, `waived_implementation_fee`, `sla_tier` (`standard` | `custom_sla`), `payment_terms` (`Net-30/45/60/90`). All four are part of `material_payload` / `deal_version_hash` (schema `deal-material/2`), so changing any of them invalidates approvals. The CRM CSV has no columns for them; when the documents are silent, intake applies the config defaults (Net-30, standard, fee 0) and records "... not stated in documents: ... (prototype default) applied" in `intake.notes` (also in the audit payload and both views).
