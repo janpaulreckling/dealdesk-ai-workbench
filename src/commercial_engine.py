@@ -174,13 +174,25 @@ class Evaluation:
             "triggers": self.routing.triggers,
             "legal_status": self.routing.legal_status,
             "legal_clauses": list(self.legal_clauses),
+            "policy_fingerprint": self.material["policy_fingerprint"],
         })
+
+
+def policy_fingerprint(config: Config) -> str:
+    """Fingerprint of the approval policy (matrix + commercial rules).
+
+    It is part of every version hash, so changing the policy yields a new version and
+    invalidates approvals granted under the old one. Approve and sync also compare it
+    with the fingerprint stored at evaluation time (fail-closed).
+    """
+    return sha256_hex(canonical({"matrix": config.matrix, "rules": config.rules}))
 
 
 def evaluate(terms: DealTerms, legal_clauses: Sequence[str], documents: Sequence[dict], config: Config) -> Evaluation:
     waterfall = compute_waterfall(terms, config.policy)
     routing = route(waterfall, terms.partner_commission_pct, legal_clauses, config)
     payload = material_payload(terms, legal_clauses, documents)
+    payload["policy_fingerprint"] = policy_fingerprint(config)
     return Evaluation(terms.deal_id, waterfall, routing, tuple(legal_clauses), deal_version_hash(payload), payload)
 
 
@@ -361,11 +373,36 @@ class DealService:
         )
         return status
 
+    # ---- policy binding
+    def _guard_policy(self, deal_id: str, row, actor_id: str) -> None:
+        """Fail closed when the approval policy changed after this version was routed.
+
+        The deal is re-routed under the current policy first (new hash, old approvals
+        invalidated, PENDING_REAPPROVAL or a new tier), then the caller is refused.
+        """
+        if row["status"].startswith("BLOCKED") or not row["evaluation_json"]:
+            return
+        stored = json.loads(row["evaluation_json"]).get("policy_fingerprint")
+        current = policy_fingerprint(self.config)
+        if stored == current:
+            return
+        with transaction(self.conn):
+            self.audit.append("POLICY_CHANGED", actor_id, deal_id, {
+                "old_policy_fingerprint": stored,
+                "new_policy_fingerprint": current,
+                "version_hash": row["version_hash"],
+            })
+        self._revalidate(deal_id, row, json.loads(row["amendments_json"]), actor_id, "POLICY_CHANGED")
+        raise DealServiceError(
+            f"policy changed since {deal_id} was routed; deal re-routed under the current policy, re-approval required"
+        )
+
     # ---- approvals
     def approve(self, deal_id: str, actor_id: str, track: str = TRACK_FIN) -> DealView:
         row = self._require(deal_id)
         if row["status"].startswith("BLOCKED"):
             raise DealServiceError(f"{deal_id} is {row['status']}; nothing to approve")
+        self._guard_policy(deal_id, row, actor_id)
         h = row["version_hash"]
         fin_approver = self._active_approval(deal_id, TRACK_FIN, h)
         legal_approver = self._active_approval(deal_id, TRACK_LEGAL, h)
@@ -421,6 +458,15 @@ class DealService:
             raise
 
         amendments = json.loads(row["amendments_json"]) + [amendment]
+        return self._revalidate(deal_id, row, amendments, actor_id, amendment)
+
+    def _revalidate(self, deal_id: str, row, amendments: List[str], actor_id: str, amendment: str) -> DealView:
+        """Re-extract and re-route a deal under the current policy and amendments.
+
+        Used for amendments and for policy drift. A changed version hash invalidates approvals
+        bound to the old hash and moves the deal to PENDING_REAPPROVAL. `amendment` is the audit
+        label of the trigger (an amendment file name or POLICY_CHANGED).
+        """
         crm = self.crm_rows[deal_id]
         intake = load_intake(deal_id, self.data_dir, crm, self.extractor, amendments, self.config.policy)
         old_hash = row["version_hash"]
@@ -480,6 +526,7 @@ class DealService:
     def sync(self, deal_id: str, actor_id: str = SYNC_ACTOR, simulate_timeouts: int = 0,
              max_attempts: int = 3) -> SyncResult:
         row = self._require(deal_id)
+        self._guard_policy(deal_id, row, actor_id)
         if row["status"] != STATUS_APPROVED:
             with transaction(self.conn):
                 self.audit.append("SYNC_REFUSED", actor_id, deal_id, {"status": row["status"]})
