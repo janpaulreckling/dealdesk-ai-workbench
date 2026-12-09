@@ -76,6 +76,8 @@ The audit chain and checkpoints are stored on the same machine as the database. 
 - Every extracted value must carry an excerpt that appears verbatim in its document. Otherwise the run aborts.
 - The CRM stays the local sandbox in both modes.
 - The Anthropic adapter is implemented against the Messages API over `urllib`. It has **not been exercised against the live API** in this milestone, because no key was available.
+- Provider adapters: `anthropic` (Messages API), `xai` (Grok, OpenAI-compatible chat completions) and `gemini` (Google, OpenAI-compatible endpoint; key from `LLM_API_KEY` or `GEMINI_API_KEY`). The adapters are covered by mocked HTTP tests.
+- **Live status:** Gemini answered a live request, but the signature-deal extraction run did **not pass** the excerpt and value checks yet. Failures were format-level (percent sign, merged lines, a derived value `last:3` for a schedule line, and a partner-agreement payment term the deterministic rules do not recognize). The checks rejected each one correctly. The demo numbers therefore come from the deterministic mock only.
 
 ## Meilenstein 2: counter-offers, operator UI, evals
 
