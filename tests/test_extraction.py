@@ -155,3 +155,64 @@ def test_partner_agreement_without_crm_partner_is_reported(workspace):
     intake = load_intake("DEAL-2026-002", workspace / "data", crm["DEAL-2026-002"], MockExtractor())
     assert intake.status == "BLOCKED_RECONCILIATION"
     assert any("no partner_id" in m for m in intake.mismatches)
+
+
+def test_xai_adapter_is_selected_and_parses_openai_style_reply(monkeypatch):
+    import io
+    import json as _json
+    from src import term_reconciliation as tr
+
+    adapter = adapter_from_env({"LLM_PROVIDER": "xai", "LLM_MODEL": "grok-test", "LLM_API_KEY": "k"})
+    assert isinstance(adapter, tr.XAIAdapter)
+
+    seen = {}
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        seen["url"] = req.full_url
+        seen["auth"] = req.get_header("Authorization")
+        seen["body"] = _json.loads(req.data.decode("utf-8"))
+        reply = {"choices": [{"message": {"content": '{"fields": []}'}}]}
+        return _Resp(_json.dumps(reply).encode("utf-8"))
+
+    monkeypatch.setattr(tr.urllib.request, "urlopen", fake_urlopen)
+    assert adapter.complete("sys", "doc") == '{"fields": []}'
+    assert seen["url"] == "https://api.x.ai/v1/chat/completions"
+    assert seen["auth"] == "Bearer k"
+    assert seen["body"]["model"] == "grok-test"
+    assert seen["body"]["messages"][0] == {"role": "system", "content": "sys"}
+
+
+def test_gemini_adapter_uses_gemini_key_and_endpoint(monkeypatch):
+    import io
+    import json as _json
+    from src import term_reconciliation as tr
+
+    adapter = adapter_from_env({"LLM_PROVIDER": "gemini", "LLM_MODEL": "gemini-test",
+                                "GEMINI_API_KEY": "g-key"})
+    assert isinstance(adapter, tr.GeminiAdapter)
+    seen = {}
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        seen["url"] = req.full_url
+        seen["auth"] = req.get_header("Authorization")
+        reply = {"choices": [{"message": {"content": '{"fields": []}'}}]}
+        return _Resp(_json.dumps(reply).encode("utf-8"))
+
+    monkeypatch.setattr(tr.urllib.request, "urlopen", fake_urlopen)
+    assert adapter.complete("sys", "doc") == '{"fields": []}'
+    assert seen["url"].startswith("https://generativelanguage.googleapis.com/v1beta/openai/")
+    assert seen["auth"] == "Bearer g-key"

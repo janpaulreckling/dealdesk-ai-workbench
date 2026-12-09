@@ -258,7 +258,59 @@ class AnthropicAdapter(ProviderAdapter):
             raise LiveProviderError("anthropic response has no text content") from exc
 
 
-PROVIDERS = {"anthropic": AnthropicAdapter}
+class XAIAdapter(ProviderAdapter):
+    """xAI Grok via its OpenAI-compatible chat completions endpoint."""
+
+    provider = "xai"
+    endpoint = "https://api.x.ai/v1/chat/completions"
+
+    def __init__(self, model: str, api_key: str, timeout: float = 60.0):
+        if not model:
+            raise LiveProviderError("LLM_MODEL is not set")
+        if not api_key:
+            raise LiveProviderError("LLM_API_KEY is not set")
+        self.model = model
+        self.api_key = api_key
+        self.timeout = timeout
+
+    def complete(self, system: str, user: str) -> str:
+        body = json.dumps({
+            "model": self.model,
+            "max_tokens": 2048,
+            "temperature": 0,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            self.endpoint,
+            data=body,
+            method="POST",
+            headers={
+                "content-type": "application/json",
+                "authorization": f"Bearer {self.api_key}",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            raise LiveProviderError(f"{self.provider} request failed: {exc}") from exc
+        try:
+            return payload["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LiveProviderError(f"{self.provider} response has no text content") from exc
+
+
+class GeminiAdapter(XAIAdapter):
+    """Google Gemini via its OpenAI-compatible endpoint (same request/response shape as xAI)."""
+
+    provider = "gemini"
+    endpoint = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+
+
+PROVIDERS = {"anthropic": AnthropicAdapter, "xai": XAIAdapter, "gemini": GeminiAdapter}
 
 SYSTEM_PROMPT = (
     "You extract commercial terms from a contract document. Reply with JSON only: "
@@ -270,7 +322,13 @@ SYSTEM_PROMPT = (
     "'three complimentary months', '90-day free period') must be reported as free_months_prose with value "
     "'first:N', 'last:N' or 'unspecified:N' (N = number of months, digits). "
     "payment_terms value is Net-30/Net-45/Net-60/Net-90; sla_tier value is standard or custom_sla; "
-    "implementation_fee_list is a decimal without thousands separators; implementation_fee_waived value is 'yes'."
+    "implementation_fee_list is a decimal without thousands separators; implementation_fee_waived value is 'yes'. "
+    "headline_discount_pct value is the number only with two decimals and no % sign (e.g. 15.00). "
+    "list_value value is the number only with two decimals and no currency or thousands separators (e.g. 240000.00). "
+    "Report each document line as its own field entry. Never merge two lines into one excerpt; "
+    "an excerpt is exactly one line copied character-for-character, and the value must appear inside that excerpt. "
+    "Schedule lines such as 'Months 10-12: 0% of monthly fee' are paid_schedule entries only; never report them as free_months_prose. "
+    "free_months_prose is only for free-month sentences in running prose."
 )
 
 
@@ -280,8 +338,11 @@ def adapter_from_env(env: Optional[Dict[str, str]] = None) -> ProviderAdapter:
     if provider not in PROVIDERS:
         raise LiveProviderError(f"LLM_PROVIDER must be one of {sorted(PROVIDERS)}, got {provider!r}")
     timeout = float(env.get("LLM_TIMEOUT_SECONDS") or 60)
+    api_key = env.get("LLM_API_KEY", "").strip()
+    if not api_key and provider == "gemini":
+        api_key = env.get("GEMINI_API_KEY", "").strip()
     return PROVIDERS[provider](model=env.get("LLM_MODEL", "").strip(),
-                               api_key=env.get("LLM_API_KEY", "").strip(),
+                               api_key=api_key,
                                timeout=timeout)
 
 
@@ -609,11 +670,17 @@ def load_intake(deal_id: str, data_dir: Path, crm: Dict[str, str], extractor,
     commission_recs = by("partner_commission_pct")
     partner_id = crm.get("partner_id", "").strip()
     commission = Decimal(0)
+    # Every document must state the same commission; a conflicting amendment blocks the deal
+    # (same rule as list value and headline discount) instead of being silently ignored.
+    commission_values = sorted({r.value for r in commission_recs})
+    if len(commission_values) > 1:
+        intake.mismatches.append(
+            "partner_commission_pct conflicts between documents: " + ", ".join(commission_values))
     if partner_id:
         if not commission_recs:
             intake.missing.append(f"partner_commission_pct (partner agreement for {partner_id})")
-        else:
-            commission = to_decimal(commission_recs[0].value)
+        elif len(commission_values) == 1:
+            commission = to_decimal(commission_values[0])
     elif commission_recs:
         intake.mismatches.append("partner agreement present but CRM has no partner_id")
 

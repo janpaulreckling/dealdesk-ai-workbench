@@ -39,7 +39,7 @@ Details: [`docs/architecture.md`](docs/architecture.md).
 
 ## Tests and evals
 
-- **216 tests passing** (`python3 -m pytest`): arithmetic, approval matrix, RBAC, re-approval, audit chain, sync, holdout regressions, offer optimizer, dashboard.
+- **226 tests passing** (`python3 -m pytest`): arithmetic, approval matrix, RBAC, re-approval, audit chain, sync, holdout regressions, offer optimizer, dashboard.
 - **Eval vs. a simulated human baseline** (`python3 evals/run_eval.py --mock`): exits non-zero on any mismatch or false clearance.
 - **End-to-end demo** (`python3 src/run_demo_flow.py --mock`): intake through CRM sync, including a material change after approval, re-approval, a simulated sync failure with duplicate-free retry, and read-back.
 
