@@ -216,3 +216,39 @@ def test_gemini_adapter_uses_gemini_key_and_endpoint(monkeypatch):
     assert adapter.complete("sys", "doc") == '{"fields": []}'
     assert seen["url"].startswith("https://generativelanguage.googleapis.com/v1beta/openai/")
     assert seen["auth"] == "Bearer g-key"
+
+
+class _ProseAdapter:
+    provider = "prose-test"
+
+    def __init__(self, reply):
+        self.reply = reply
+
+    def complete(self, system, user):
+        return self.reply
+
+
+def test_prose_assisted_accepts_verified_prose_and_keeps_line_fields():
+    from src.term_reconciliation import ProseAssistedExtractor
+    text = "Headline Discount: 15.00%\nThe first two months are free of charge.\n"
+    reply = '{"fields":[{"value":"first:2","excerpt":"The first two months are free of charge."}]}'
+    recs = ProseAssistedExtractor(_ProseAdapter(reply)).extract("order.txt", text)
+    got = {(r.name, r.value) for r in recs}
+    assert ("headline_discount_pct", "15.00") in got
+    assert ("free_months_prose", "first:2") in got
+
+
+def test_prose_assisted_rejects_schedule_line_claimed_as_prose():
+    from src.term_reconciliation import ProseAssistedExtractor
+    text = "Months 10-12: 0% of monthly fee (complimentary, inside the Term)\n"
+    reply = ('{"fields":[{"value":"last:3","excerpt":'
+             '"Months 10-12: 0% of monthly fee (complimentary, inside the Term)"}]}')
+    with pytest.raises(ExcerptVerificationError):
+        ProseAssistedExtractor(_ProseAdapter(reply)).extract("order.txt", text)
+
+
+def test_prose_assisted_without_claims_equals_deterministic_rules():
+    from src.term_reconciliation import ProseAssistedExtractor
+    mock = MockExtractor().extract("order.txt", SIG_TEXT)
+    live = ProseAssistedExtractor(_ProseAdapter('{"fields":[]}')).extract("order.txt", SIG_TEXT)
+    assert [(r.name, r.value) for r in live] == [(r.name, r.value) for r in mock]
