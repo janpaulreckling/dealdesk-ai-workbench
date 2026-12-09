@@ -37,6 +37,7 @@ from src.audit_log import AuditLog  # noqa: E402
 from src.term_reconciliation import (  # noqa: E402
     ExtractionError,
     LiveExtractor,
+    ProseAssistedExtractor,
     MockExtractor,
     adapter_from_env,
     load_crm_rows,
@@ -94,7 +95,7 @@ def run(mode: str, root: Path = REPO_ROOT) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # Build extractor first: live misconfiguration aborts before any DB is touched.
-    extractor = MockExtractor() if mode == "mock" else LiveExtractor(adapter_from_env())
+    extractor = MockExtractor() if mode == "mock" else ProseAssistedExtractor(adapter_from_env())
 
     db_path = out_dir / f"demo_{mode}.db"
     for stale in (db_path, Path(str(db_path) + "-journal")):

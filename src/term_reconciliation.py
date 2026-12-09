@@ -375,6 +375,52 @@ class LiveExtractor:
         return records
 
 
+PROSE_PROMPT = (
+    "You find free-month sentences in contract prose. Reply with JSON only: "
+    '{"fields":[{"value":..., "excerpt":...}]}. '
+    "Only sentences of running prose that state free or complimentary months, for example "
+    "'The first two months are free' or 'Fees are waived for the last three months'. "
+    "value is 'first:N', 'last:N' or 'unspecified:N' with N as digits. "
+    "excerpt is one complete sentence copied character-for-character from the document. "
+    "Never use table or schedule lines such as 'Months 10-12: 0% of monthly fee'. "
+    'If there is no such sentence, reply {"fields":[]}.'
+)
+
+
+class ProseAssistedExtractor:
+    """Deterministic rules read every line-format field; the LLM is asked only about free-month prose.
+
+    Every LLM claim must pass the same checks as the deterministic rules (verbatim excerpt, and the
+    value must be what the deterministic prose rules read from that excerpt). A failing claim aborts;
+    there is no fallback. Claims already found by the rules are not added twice.
+    """
+
+    name = "prose-assisted"
+
+    def __init__(self, adapter: ProviderAdapter):
+        self.adapter = adapter
+
+    def extract(self, source: str, text: str) -> List[FieldRecord]:
+        base = MockExtractor().extract(source, text)
+        raw = self.adapter.complete(PROSE_PROMPT, f"Document ({source}):\n{text}")
+        try:
+            items = json.loads(raw)["fields"]
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise LiveProviderError(f"provider returned non-conforming JSON for {source}") from exc
+        known = {(r.name, r.value) for r in base}
+        candidates: List[FieldRecord] = []
+        for item in items:
+            value = str(item.get("value", "")).strip()
+            excerpt = str(item.get("excerpt", ""))
+            if (("free_months_prose", value)) in known or any(c.value == value and c.excerpt == excerpt for c in candidates):
+                continue
+            candidates.append(FieldRecord("free_months_prose", value, excerpt, source))
+        candidates = verify_excerpts(text, candidates)
+        for rec in candidates:
+            _check_value_against_excerpt(rec)
+        return base + candidates
+
+
 def _check_value_against_excerpt(rec: FieldRecord) -> None:
     """The claimed value must be exactly what the excerpt says under the deterministic rules."""
     claimed = rec.value.replace(",", "") if rec.name in ("list_value", "implementation_fee_list") else rec.value
@@ -724,7 +770,7 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"unknown deal {args.deal_id}", file=sys.stderr)
         return 2
     try:
-        extractor = MockExtractor() if args.mock else LiveExtractor(adapter_from_env())
+        extractor = MockExtractor() if args.mock else ProseAssistedExtractor(adapter_from_env())
         intake = load_intake(args.deal_id, Path(args.data_dir), crm[args.deal_id], extractor)
     except ExtractionError as exc:
         print(f"EXTRACTION FAILED: {exc}", file=sys.stderr)
