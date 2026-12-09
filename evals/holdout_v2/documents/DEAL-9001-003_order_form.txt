@@ -1,0 +1,11 @@
+ORDER FORM - DealDesk AI Workbench (SYNTHETIC HOLDOUT DOCUMENT)
+Order Form Reference: DEAL-9001-003
+Customer: Holdout Ramp Weak Margin Co (synthetic)
+Term: 12 months
+List Value: USD 120,000.00
+Headline Discount: 5.00%
+Paid Schedule:
+Months 1-3: 80% of monthly fee (ramp period)
+Months 4-12: 100% of monthly fee
+Legal Clause: none
+Payment Terms: Net-30

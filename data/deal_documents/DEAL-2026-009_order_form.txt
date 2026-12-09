@@ -9,3 +9,4 @@ Paid Schedule:
 Months 1-3: 80% of monthly fee (ramp period)
 Months 4-12: 100% of monthly fee
 Legal Clause: none
+Payment Terms: Net-30

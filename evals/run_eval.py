@@ -2,7 +2,7 @@
 """Eval runner: dealdesk_workflow vs SIMULATED_BASELINE on identical inputs.
 
 Inputs: data/crm_accounts.csv + data/deal_documents (ground truth, evals/ground_truth.json) and
-evals/holdout/crm_holdout.csv + evals/holdout/documents (holdout, evals/holdout_cases.json).
+evals/holdout/crm_holdout.csv + evals/holdout_v2/documents (holdout_v2: the holdout set with 'Payment Terms: Net-30' added; evals/holdout_cases.json).
 
 Report sections are never mixed:
   MEASURED   counted directly from runs in this process
@@ -75,7 +75,9 @@ def simulated_baseline(deal_id: str, crm: Dict[str, str], order_form_text: str, 
                           headline_discount_pct=to_decimal(headline),
                           paid_month_fractions=tuple(Decimal(1) for _ in range(int(term))),
                           partner_commission_pct=Decimal(0),
-                          direct_delivery_cost=to_decimal(crm["direct_delivery_cost_usd"]))
+                          direct_delivery_cost=to_decimal(crm["direct_delivery_cost_usd"]),
+                          # The simulated baseline does not parse payment terms; it assumes Net-30 by design.
+                          payment_terms="Net-30")
         terms.validate()
         ev = ce.evaluate(terms, (), [], config)
     except (InvalidTermsError, ValueError, ArithmeticError) as exc:
@@ -174,7 +176,7 @@ def build_cases() -> List[dict]:
         cases.append({"id": deal_id, "set": "ground_truth", "spec": spec, "numbers": numbers,
                       "optimizer": None})
     for c in load_json(EVALS / "holdout_cases.json")["cases"]:
-        cases.append({"id": c["case_id"], "set": "holdout", "spec": c["expected_by_spec"],
+        cases.append({"id": c["case_id"], "set": "holdout_v2", "spec": c["expected_by_spec"],
                       "numbers": c.get("expected_numbers_by_spec", {}),
                       "optimizer": c.get("expected_optimizer_status")})
     return cases
@@ -186,8 +188,8 @@ def run_mock() -> dict:
     crm_ho = load_crm_rows(EVALS / "holdout" / "crm_holdout.csv")
     tmp = Path(tempfile.mkdtemp(prefix="dealdesk_eval_"))
     try:
-        # document_paths() expects <data_dir>/deal_documents; holdout docs live in evals/holdout/documents
-        shutil.copytree(EVALS / "holdout" / "documents", tmp / "deal_documents")
+        # document_paths() expects <data_dir>/deal_documents; updated holdout docs live in evals/holdout_v2/documents
+        shutil.copytree(EVALS / "holdout_v2" / "documents", tmp / "deal_documents")
         wf = run_workflow(REPO_ROOT / "data", crm_gt, config)
         wf.update(run_workflow(tmp, crm_ho, config))
         bl = run_baseline(REPO_ROOT / "data", crm_gt, config)
@@ -218,7 +220,7 @@ def run_mock() -> dict:
                     "false_clearance": sum(1 for r in rows if r[BASELINE_LABEL]["false_clearance"])},
                 "by_set": {s: {"cases": sum(1 for r in rows if r["set"] == s),
                                "workflow_match": count(WORKFLOW_LABEL, "MATCH", s),
-                               "baseline_match": count(BASELINE_LABEL, "MATCH", s)} for s in ("ground_truth", "holdout")}}
+                               "baseline_match": count(BASELINE_LABEL, "MATCH", s)} for s in ("ground_truth", "holdout_v2")}}
     n = Decimal(len(rows))
 
     def acc(x: int) -> str:
@@ -284,7 +286,7 @@ def main(argv=None) -> int:
     m, c = report["MEASURED"], report["CALCULATED"]
     print("== DealDesk eval (mock) ==")
     print(f"[MEASURED] total cases: {m['total_cases']}  "
-          f"(ground_truth {m['by_set']['ground_truth']['cases']}, holdout {m['by_set']['holdout']['cases']})")
+          f"(ground_truth {m['by_set']['ground_truth']['cases']}, holdout_v2 {m['by_set']['holdout_v2']['cases']})")
     for r in m["per_case"]:
         print(f"  {r['case_id']:<14} {WORKFLOW_LABEL}={r[WORKFLOW_LABEL]['result']:<14} "
               f"{BASELINE_LABEL}={r[BASELINE_LABEL]['result']}")

@@ -10,8 +10,9 @@ Layers (onboarding = one-time implementation fee at list; headline applies to th
                                      + onboarding_charged (0 if the implementation fee is waived)
   D  effective discount %          = (1 - C/A) * 100
   E  partner commission            = C * commission_pct/100
-  F  contribution / DCM %          = C - E - delivery - sla_surcharge - financing_cost ; DCM = F / C * 100
-     sla_surcharge  = policy["sla_surcharge_usd"][sla_tier]
+  F  gross contribution / DCM %    = C - E - delivery - incremental_sla_delivery_cost ; DCM = F / C * 100 (financing excluded)
+  G  contribution after financing  = F - financing_cost (separately labeled, informational)
+     incremental_sla_delivery_cost  = policy["incremental_sla_delivery_cost_usd"][sla_tier]
      financing_cost = C * cost_of_capital/100 * max(0, net_days - baseline_net_days) / 365
 
 The policy dict is always passed in (config/commercial_rules.json "prototype_default_policy").
@@ -21,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Dict, Mapping, Sequence, Tuple
+from typing import Dict, Mapping, Optional, Sequence, Tuple
 
 MONEY_Q = Decimal("0.01")
 PCT_Q = Decimal("0.01")
@@ -75,7 +76,7 @@ class DealTerms:
     onboarding_fee_list: Decimal = Decimal("0")  # one-time implementation/onboarding fee at list
     waived_implementation_fee: bool = False
     sla_tier: str = "standard"
-    payment_terms: str = "Net-30"
+    payment_terms: Optional[str] = None  # required; no default (missing terms = NEEDS_CLARIFICATION at intake)
 
     def validate(self) -> None:
         if not self.deal_id:
@@ -96,6 +97,8 @@ class DealTerms:
             raise InvalidTermsError("waived_implementation_fee must be a bool")
         if self.sla_tier not in SLA_TIERS:
             raise InvalidTermsError(f"sla_tier must be one of {SLA_TIERS}, got {self.sla_tier!r}")
+        if self.payment_terms is None:
+            raise InvalidTermsError("payment_terms is required (no default)")
         if self.payment_terms not in PAYMENT_TERMS:
             raise InvalidTermsError(f"payment_terms must be one of {PAYMENT_TERMS}, got {self.payment_terms!r}")
         if len(self.paid_month_fractions) != self.term_months:
@@ -121,8 +124,10 @@ class Waterfall:
     is_ramp: bool
     onboarding_fee_list: Decimal = Decimal("0")  # A (detail)
     onboarding_charged: Decimal = Decimal("0")  # C (detail)
-    sla_surcharge: Decimal = Decimal("0")  # F (cost add-on)
-    financing_cost: Decimal = Decimal("0")  # F (cost add-on)
+    incremental_sla_delivery_cost: Decimal = Decimal("0")  # F (cost add-on)
+    financing_cost: Decimal = Decimal("0")  # G (cost add-on, not part of DCM)
+    contribution_after_financing: Decimal = Decimal("0")  # G
+    contribution_after_financing_pct: Decimal = Decimal("0")  # G (separately labeled)
 
     def as_layers(self) -> Dict[str, str]:
         """Ordered, string-valued view for audit payloads and reports."""
@@ -135,9 +140,11 @@ class Waterfall:
             "C_onboarding_charged": str(self.onboarding_charged),
             "D_effective_discount_pct": str(self.effective_discount_pct),
             "E_partner_commission": str(self.partner_commission),
-            "F_sla_surcharge": str(self.sla_surcharge),
+            "F_incremental_sla_delivery_cost": str(self.incremental_sla_delivery_cost),
             "F_financing_cost": str(self.financing_cost),
             "F_contribution": str(self.contribution),
+            "G_contribution_after_financing": str(self.contribution_after_financing),
+            "G_contribution_after_financing_pct": str(self.contribution_after_financing_pct),
             "F_deal_contribution_margin_pct": str(self.dcm_pct),
             "ramp": "true" if self.is_ramp else "false",
         }
@@ -166,18 +173,20 @@ def compute_waterfall(terms: DealTerms, policy: Mapping) -> Waterfall:
     d = q_pct((ONE - c / a) * HUNDRED)
     e = q_money(c * terms.partner_commission_pct / HUNDRED)
 
-    surcharges = policy["sla_surcharge_usd"]
+    surcharges = policy["incremental_sla_delivery_cost_usd"]
     if terms.sla_tier not in surcharges:
-        raise InvalidTermsError(f"policy has no SLA surcharge for {terms.sla_tier!r}")
-    sla_surcharge = q_money(to_decimal(surcharges[terms.sla_tier]))
-    net_days = Decimal(terms.payment_terms.split("-")[1])
+        raise InvalidTermsError(f"policy has no incremental SLA delivery cost for {terms.sla_tier!r}")
+    incremental_sla_delivery_cost = q_money(to_decimal(surcharges[terms.sla_tier]))
+    net_days = Decimal(terms.payment_terms.split("-")[1])  # validate() guarantees a supported term
     baseline = Decimal(str(policy["baseline_net_days"]))
     extra_days = max(ZERO, net_days - baseline)
     cost_of_capital = to_decimal(policy["cost_of_capital_pct_annual"])
     financing = q_money(c * cost_of_capital / HUNDRED * extra_days / Decimal(365))
 
-    f = q_money(c - e - q_money(terms.direct_delivery_cost) - sla_surcharge - financing)
+    f = q_money(c - e - q_money(terms.direct_delivery_cost) - incremental_sla_delivery_cost)
     dcm = q_pct(f / c * HUNDRED)
+    g = q_money(f - financing)
+    g_pct = q_pct(g / c * HUNDRED)
 
     free = sum(1 for x in terms.paid_month_fractions if x == ZERO)
     return Waterfall(
@@ -192,8 +201,10 @@ def compute_waterfall(terms: DealTerms, policy: Mapping) -> Waterfall:
         is_ramp=is_ramp(terms.paid_month_fractions),
         onboarding_fee_list=onboarding,
         onboarding_charged=onboarding_charged,
-        sla_surcharge=sla_surcharge,
+        incremental_sla_delivery_cost=incremental_sla_delivery_cost,
         financing_cost=financing,
+        contribution_after_financing=g,
+        contribution_after_financing_pct=g_pct,
     )
 
 

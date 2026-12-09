@@ -19,6 +19,7 @@ def _terms(**over):
         headline_discount_pct=Decimal("15"),
         paid_month_fractions=tuple([Decimal(1)] * 9 + [Decimal(0)] * 3),
         partner_commission_pct=Decimal("10"), direct_delivery_cost=Decimal("42000"),
+        payment_terms="Net-30",
     )
     base.update(over)
     return DealTerms(**base)

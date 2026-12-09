@@ -32,7 +32,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from src.concession_engine import DealTerms, InvalidTermsError, to_decimal  # noqa: E402
+from src.concession_engine import PAYMENT_TERMS, DealTerms, InvalidTermsError, to_decimal  # noqa: E402
 
 ALLOWED_FIELDS = (
     "deal_reference",
@@ -443,6 +443,7 @@ class Intake:
     terms: Optional[DealTerms] = None
     legal_clauses: Tuple[str, ...] = ()
     notes: List[str] = field(default_factory=list)  # assumptions and defaults applied (never blocking)
+    clarifications: List[str] = field(default_factory=list)  # e.g. missing or unsupported payment terms
 
     @property
     def status(self) -> str:
@@ -450,6 +451,8 @@ class Intake:
             return "BLOCKED_MISSING_DATA"
         if self.mismatches:
             return "BLOCKED_RECONCILIATION"
+        if self.clarifications:
+            return "NEEDS_CLARIFICATION"
         return "OK"
 
 
@@ -699,7 +702,29 @@ def load_intake(deal_id: str, data_dir: Path, crm: Dict[str, str], extractor,
         intake.notes.append(f"{label} not stated in documents: {default} (prototype default) applied")
         return default
 
-    payment_terms = single("payment_terms", policy["default_payment_terms"], "payment_terms")
+    # Payment terms have no default. Missing or unsupported terms are a clarification, never Net-30.
+    # Partner agreements state the partner payout term ("after customer cash receipt"), never the customer's term.
+    partner_pt = by("payment_terms", lambda r: r.source.endswith("_partner_agreement.txt"))
+    if partner_pt:
+        intake.notes.append("partner agreement payment terms are partner payouts and are not used as customer terms")
+    pt_recs = [r for r in by("payment_terms") if not r.source.endswith("_partner_agreement.txt")]
+    amended_pt = [n for n in amendments if any(r.source == n for r in pt_recs)]
+    if amended_pt:
+        # A payment-terms amendment replaces the order-form value (latest such amendment wins), as for the schedule.
+        pt_values = sorted({r.value for r in pt_recs if r.source == amended_pt[-1]})
+        intake.notes.append(f"payment_terms taken from amendment {amended_pt[-1]} (replaces order form value)")
+    else:
+        pt_values = sorted({r.value for r in pt_recs})
+    payment_terms: Optional[str] = None
+    if len(pt_values) > 1:
+        intake.mismatches.append(f"payment_terms conflicts between documents: {', '.join(pt_values)}")
+    elif not pt_values:
+        intake.clarifications.append("payment_terms not stated in any document (no default applied)")
+    elif pt_values[0] not in PAYMENT_TERMS:
+        intake.clarifications.append(
+            f"payment_terms '{pt_values[0]}' is not supported (supported: {', '.join(PAYMENT_TERMS)})")
+    else:
+        payment_terms = pt_values[0]
     sla_tier = single("sla_tier", policy["default_sla_tier"], "sla_tier")
     fee_recs = by("implementation_fee_list")
     fee_values = sorted({r.value for r in fee_recs})
@@ -732,7 +757,7 @@ def load_intake(deal_id: str, data_dir: Path, crm: Dict[str, str], extractor,
 
     intake.legal_clauses = tuple(r.value for r in by("legal_clause"))
 
-    if not intake.missing and not intake.mismatches and term_months and fractions is not None:
+    if not intake.missing and not intake.mismatches and not intake.clarifications and term_months and fractions is not None:
         try:
             intake.terms = DealTerms(
                 deal_id=deal_id,

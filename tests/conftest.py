@@ -53,7 +53,7 @@ def make_terms():
     """Build DealTerms directly, for boundary tests that do not need documents."""
 
     def build(list_value="100000", headline="0", delivery="0", commission="0",
-              fractions=None, term=12, deal_id="DEAL-T-000"):
+              fractions=None, term=12, deal_id="DEAL-T-000", payment_terms="Net-30"):
         fracs = tuple(Decimal(f) for f in fractions) if fractions else tuple(Decimal(1) for _ in range(term))
         return DealTerms(
             deal_id=deal_id,
@@ -63,6 +63,7 @@ def make_terms():
             paid_month_fractions=fracs,
             partner_commission_pct=Decimal(commission),
             direct_delivery_cost=Decimal(delivery),
+            payment_terms=payment_terms,
         )
 
     return build

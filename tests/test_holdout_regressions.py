@@ -22,8 +22,8 @@ REPO = Path(__file__).resolve().parent.parent
 CASES = json.loads((REPO / "evals" / "holdout_cases.json").read_text(encoding="utf-8"))["cases"]
 
 
-def _stage(tmp_path, extra_docs=None):
-    shutil.copytree(REPO / "evals" / "holdout" / "documents", tmp_path / "deal_documents")
+def _stage(tmp_path, extra_docs=None, docs_dir="holdout_v2"):
+    shutil.copytree(REPO / "evals" / docs_dir / "documents", tmp_path / "deal_documents")
     for name, text in (extra_docs or {}).items():
         (tmp_path / "deal_documents" / name).write_text(text, encoding="utf-8")
     return tmp_path
@@ -39,8 +39,12 @@ def _service(data_dir, crm):
 
 @pytest.mark.parametrize("case", CASES, ids=[c["case_id"] for c in CASES])
 def test_holdout_case_matches_expected_by_spec(case, tmp_path):
+    """Updated set (evals/holdout_v2): payment terms are stated, so the expectations apply in full.
+
+    This is NOT the original independent holdout; see test_original_holdout_without_payment_terms below.
+    """
     assert "known_mismatch" not in case
-    data_dir = _stage(tmp_path)
+    data_dir = _stage(tmp_path, docs_dir="holdout_v2")
     crm = load_crm_rows(REPO / "evals" / "holdout" / "crm_holdout.csv")
     svc, _ = _service(data_dir, crm)
     view = svc.intake(case["case_id"])
@@ -54,13 +58,32 @@ def test_holdout_case_matches_expected_by_spec(case, tmp_path):
         assert view.layers["F_deal_contribution_margin_pct"] == nums["dcm_pct"]
 
 
+@pytest.mark.parametrize("case", CASES, ids=[c["case_id"] for c in CASES])
+def test_original_holdout_without_payment_terms_needs_clarification(case, tmp_path):
+    """Regression on the ORIGINAL holdout documents (they state no customer payment terms).
+
+    A case that would be OK becomes NEEDS_CLARIFICATION with no tier. Cases already blocked for
+    missing data or reconciliation keep their blocked status (blocks take precedence).
+    """
+    data_dir = _stage(tmp_path, docs_dir="holdout")
+    crm = load_crm_rows(REPO / "evals" / "holdout" / "crm_holdout.csv")
+    svc, _ = _service(data_dir, crm)
+    view = svc.intake(case["case_id"])
+    expected = case["expected_by_spec"]["status"]
+    if expected.startswith("BLOCKED"):
+        assert view.status == expected
+    else:
+        # Spec status is a routed status (e.g. PENDING_APPROVAL): without stated terms it must stop here.
+        assert view.status == "NEEDS_CLARIFICATION" and view.financial_tier is None
+
+
 def _crm_row(deal_id="DEAL-9001-002"):
     return load_crm_rows(REPO / "evals" / "holdout" / "crm_holdout.csv")[deal_id]
 
 
 def _doc(deal_id, body):
     return ("ORDER FORM - test\nOrder Form Reference: %s\nTerm: 12 months\nList Value: USD 100,000.00\n"
-            "Headline Discount: 8.00%%\n%s\nLegal Clause: none\n" % (deal_id, body))
+            "Headline Discount: 8.00%%\n%s\nPayment Terms: Net-30\nLegal Clause: none\n" % (deal_id, body))
 
 
 def _intake_with_body(tmp_path, body):

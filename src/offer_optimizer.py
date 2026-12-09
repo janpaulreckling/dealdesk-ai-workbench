@@ -130,7 +130,7 @@ def _deltas(cur: Snapshot, new: Snapshot, changed_months: Tuple[int, ...], terms
             "payment_terms": f"{terms.payment_terms} -> {cand.payment_terms}",
             "sla_tier": f"{terms.sla_tier} -> {cand.sla_tier}",
             "financing_cost_usd": f"{c.financing_cost} -> {n.financing_cost}",
-            "sla_surcharge_usd": f"{c.sla_surcharge} -> {n.sla_surcharge}",
+            "incremental_sla_delivery_cost_usd": f"{c.incremental_sla_delivery_cost} -> {n.incremental_sla_delivery_cost}",
         }
     return {
         **extra,

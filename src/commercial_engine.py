@@ -36,6 +36,7 @@ STATUS_PENDING_REAPPROVAL = "PENDING_REAPPROVAL"
 STATUS_APPROVED = "APPROVED"
 STATUS_BLOCKED_MISSING = "BLOCKED_MISSING_DATA"
 STATUS_BLOCKED_RECON = "BLOCKED_RECONCILIATION"
+STATUS_NEEDS_CLARIFICATION = "NEEDS_CLARIFICATION"
 
 LEGAL_NOT_REQUIRED = "NOT_REQUIRED"
 LEGAL_REQUIRED = "LEGAL_REVIEW_REQUIRED"
@@ -109,13 +110,25 @@ class Routing:
     legal_status: str
 
 
-def route(waterfall: Waterfall, commission_pct: Decimal, legal_clauses: Sequence[str], config: Config) -> Routing:
+def _is_blocked(status: str) -> bool:
+    """Deals that cannot be approved or synced: BLOCKED_* and NEEDS_CLARIFICATION."""
+    return status.startswith("BLOCKED") or status == STATUS_NEEDS_CLARIFICATION
+
+
+def route(waterfall: Waterfall, commission_pct: Decimal, legal_clauses: Sequence[str], config: Config,
+          payment_terms: str) -> Routing:
     t = config.matrix["triggers"]
+    by_term = t["payment_terms"]["minimum_tier_by_term"]
+    if payment_terms not in by_term:
+        # Intake turns missing or unsupported terms into NEEDS_CLARIFICATION; reaching here is a bug.
+        raise DealServiceError(f"no payment-terms rule for {payment_terms!r}")
     triggers = {
         "effective_discount_pct": _band_by_max(waterfall.effective_discount_pct, t["effective_discount_pct"]["bands"]),
         "deal_contribution_margin_pct": _band_by_min(waterfall.dcm_pct, t["deal_contribution_margin_pct"]["bands"]),
         "realized_revenue": _band_by_max(waterfall.realized_revenue, t["realized_revenue"]["bands"]),
         "partner_commission_pct": _band_by_max(commission_pct, t["partner_commission_pct"]["bands"]),
+        # Independent of profitability: a Net-60/90 deal needs VP Finance even with a high DCM.
+        "payment_terms": by_term[payment_terms],
     }
     if waterfall.is_ramp:
         triggers["ramp"] = t["ramp"]["minimum_tier"]
@@ -174,13 +187,25 @@ class Evaluation:
             "triggers": self.routing.triggers,
             "legal_status": self.routing.legal_status,
             "legal_clauses": list(self.legal_clauses),
+            "policy_fingerprint": self.material["policy_fingerprint"],
         })
+
+
+def policy_fingerprint(config: Config) -> str:
+    """Fingerprint of the approval policy (matrix + commercial rules).
+
+    It is part of every version hash, so changing the policy yields a new version and
+    invalidates approvals granted under the old one. Approve and sync also compare it
+    with the fingerprint stored at evaluation time (fail-closed).
+    """
+    return sha256_hex(canonical({"matrix": config.matrix, "rules": config.rules}))
 
 
 def evaluate(terms: DealTerms, legal_clauses: Sequence[str], documents: Sequence[dict], config: Config) -> Evaluation:
     waterfall = compute_waterfall(terms, config.policy)
-    routing = route(waterfall, terms.partner_commission_pct, legal_clauses, config)
+    routing = route(waterfall, terms.partner_commission_pct, legal_clauses, config, terms.payment_terms)
     payload = material_payload(terms, legal_clauses, documents)
+    payload["policy_fingerprint"] = policy_fingerprint(config)
     return Evaluation(terms.deal_id, waterfall, routing, tuple(legal_clauses), deal_version_hash(payload), payload)
 
 
@@ -241,7 +266,7 @@ class DealService:
     def view(self, deal_id: str) -> DealView:
         row = self._require(deal_id)
         ev = json.loads(row["evaluation_json"]) if row["evaluation_json"] else {}
-        blocking = json.loads(row["terms_json"]).get("_blocking", []) if row["status"].startswith("BLOCKED") else []
+        blocking = json.loads(row["terms_json"]).get("_blocking", []) if _is_blocked(row["status"]) else []
         return DealView(
             deal_id=deal_id,
             status=row["status"],
@@ -270,8 +295,12 @@ class DealService:
         self._audit_intake("INTAKE_EXTRACTED", actor_id, deal_id, intake)
 
         if intake.status != "OK":
-            status = STATUS_BLOCKED_MISSING if intake.status == "BLOCKED_MISSING_DATA" else STATUS_BLOCKED_RECON
-            blocking = intake.missing + intake.mismatches
+            status = {
+                "BLOCKED_MISSING_DATA": STATUS_BLOCKED_MISSING,
+                "BLOCKED_RECONCILIATION": STATUS_BLOCKED_RECON,
+                "NEEDS_CLARIFICATION": STATUS_NEEDS_CLARIFICATION,
+            }[intake.status]
+            blocking = intake.missing + intake.mismatches + intake.clarifications
             self._upsert_deal(deal_id, status, crm.get("submitter_id", ""), amendments,
                               terms_json=canonical({"_blocking": blocking}), version_hash=None,
                               tier=None, legal=None, evaluation_json=None, reapproval=0)
@@ -340,7 +369,7 @@ class DealService:
 
     def _refresh_status(self, deal_id: str) -> str:
         row = self._require(deal_id)
-        if row["status"].startswith("BLOCKED"):
+        if _is_blocked(row["status"]):
             return row["status"]
         h = row["version_hash"]
         fin_ok = self._active_approval(deal_id, TRACK_FIN, h) is not None
@@ -361,11 +390,36 @@ class DealService:
         )
         return status
 
+    # ---- policy binding
+    def _guard_policy(self, deal_id: str, row, actor_id: str) -> None:
+        """Fail closed when the approval policy changed after this version was routed.
+
+        The deal is re-routed under the current policy first (new hash, old approvals
+        invalidated, PENDING_REAPPROVAL or a new tier), then the caller is refused.
+        """
+        if _is_blocked(row["status"]) or not row["evaluation_json"]:
+            return
+        stored = json.loads(row["evaluation_json"]).get("policy_fingerprint")
+        current = policy_fingerprint(self.config)
+        if stored == current:
+            return
+        with transaction(self.conn):
+            self.audit.append("POLICY_CHANGED", actor_id, deal_id, {
+                "old_policy_fingerprint": stored,
+                "new_policy_fingerprint": current,
+                "version_hash": row["version_hash"],
+            })
+        self._revalidate(deal_id, row, json.loads(row["amendments_json"]), actor_id, "POLICY_CHANGED")
+        raise DealServiceError(
+            f"policy changed since {deal_id} was routed; deal re-routed under the current policy, re-approval required"
+        )
+
     # ---- approvals
     def approve(self, deal_id: str, actor_id: str, track: str = TRACK_FIN) -> DealView:
         row = self._require(deal_id)
-        if row["status"].startswith("BLOCKED"):
+        if _is_blocked(row["status"]):
             raise DealServiceError(f"{deal_id} is {row['status']}; nothing to approve")
+        self._guard_policy(deal_id, row, actor_id)
         h = row["version_hash"]
         fin_approver = self._active_approval(deal_id, TRACK_FIN, h)
         legal_approver = self._active_approval(deal_id, TRACK_LEGAL, h)
@@ -411,6 +465,7 @@ class DealService:
     # ---- material change
     def change_terms(self, deal_id: str, amendment: str, actor_id: str) -> DealView:
         row = self._require(deal_id)
+        # NEEDS_CLARIFICATION may be resolved by an amendment (e.g. one that states the payment terms).
         if row["status"].startswith("BLOCKED"):
             raise DealServiceError(f"{deal_id} is {row['status']}; cannot amend")
         try:
@@ -421,13 +476,22 @@ class DealService:
             raise
 
         amendments = json.loads(row["amendments_json"]) + [amendment]
+        return self._revalidate(deal_id, row, amendments, actor_id, amendment)
+
+    def _revalidate(self, deal_id: str, row, amendments: List[str], actor_id: str, amendment: str) -> DealView:
+        """Re-extract and re-route a deal under the current policy and amendments.
+
+        Used for amendments and for policy drift. A changed version hash invalidates approvals
+        bound to the old hash and moves the deal to PENDING_REAPPROVAL. `amendment` is the audit
+        label of the trigger (an amendment file name or POLICY_CHANGED).
+        """
         crm = self.crm_rows[deal_id]
         intake = load_intake(deal_id, self.data_dir, crm, self.extractor, amendments, self.config.policy)
         old_hash = row["version_hash"]
-        old_layers = json.loads(row["evaluation_json"])["layers"]
+        old_layers = json.loads(row["evaluation_json"])["layers"] if row["evaluation_json"] else {}
 
         if intake.status != "OK":
-            blocking = intake.missing + intake.mismatches
+            blocking = intake.missing + intake.mismatches + intake.clarifications
             with transaction(self.conn):
                 self._audit_intake("AMENDMENT_EXTRACTED", actor_id, deal_id, intake)
                 self.audit.append("AMENDMENT_BLOCKED", actor_id, deal_id, {"amendment": amendment, "blocking": blocking})
@@ -480,6 +544,7 @@ class DealService:
     def sync(self, deal_id: str, actor_id: str = SYNC_ACTOR, simulate_timeouts: int = 0,
              max_attempts: int = 3) -> SyncResult:
         row = self._require(deal_id)
+        self._guard_policy(deal_id, row, actor_id)
         if row["status"] != STATUS_APPROVED:
             with transaction(self.conn):
                 self.audit.append("SYNC_REFUSED", actor_id, deal_id, {"status": row["status"]})

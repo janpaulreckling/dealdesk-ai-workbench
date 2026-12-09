@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "currency": "USD",
   "money_quantum": "0.01",
   "rounding": "ROUND_HALF_UP",
@@ -9,7 +9,8 @@
     "effective_discount_pct": "1 - realized_revenue / list_value. Includes free months and ramps (playbook §1.2).",
     "realized_revenue": "contract_value * sum(paid_month_fractions) / term_months (playbook §2.1).",
     "partner_commission": "partner_commission_pct * realized_revenue (playbook §3.1).",
-    "deal_contribution_margin": "(realized_revenue - partner_commission - direct_delivery_cost) / realized_revenue (playbook §3.2)."
+    "deal_contribution_margin": "(realized_revenue - partner_commission - direct_delivery_cost - incremental_sla_delivery_cost) / realized_revenue (playbook §3.2). Financing cost is NOT part of DCM.",
+    "contribution_after_financing": "DCM contribution minus financing_cost, as a separately labeled metric (playbook §3.4). Informational for the financing view; it does not drive routing."
   },
   "waterfall_layers": {
     "A": "List value (list_price * term_months, from pricing catalog / order form)",
@@ -17,7 +18,7 @@
     "C": "Free-month / ramp concessions inside the term: realized_revenue = contract_value * sum(paid_month_fractions) / term_months",
     "D": "Effective discount = 1 - realized_revenue / list_value",
     "E": "Partner commission = partner_commission_pct * realized_revenue",
-    "F": "Deal contribution = realized_revenue - partner_commission - direct_delivery_cost; Deal Contribution Margin = contribution / realized_revenue"
+    "F": "Gross contribution = realized_revenue - partner_commission - direct_delivery_cost - incremental_sla_delivery_cost; Deal Contribution Margin = gross contribution / realized_revenue. Financing is shown separately (F_contribution_after_financing)."
   },
   "required_fields": [
     "deal_id",
@@ -46,12 +47,11 @@
   },
   "prototype_default_policy": {
     "status": "prototype_default_policy",
-    "note": "Configurable reference values for the prototype (financing cost, SLA surcharge, default terms). They are NOT company policy; replace them with approved values before any real use.",
+    "note": "Configurable reference values for the prototype (financing cost, incremental SLA delivery cost, default terms). They are NOT company policy; replace them with approved values before any real use. Payment terms have NO default: intake never assumes a term (missing = NEEDS_CLARIFICATION).",
     "cost_of_capital_pct_annual": "10.00",
     "baseline_net_days": 30,
-    "default_payment_terms": "Net-30",
     "default_sla_tier": "standard",
-    "sla_surcharge_usd": {
+    "incremental_sla_delivery_cost_usd": {
       "standard": "0.00",
       "custom_sla": "6000.00"
     },

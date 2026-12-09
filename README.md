@@ -33,14 +33,16 @@ The 15% headline looks modest, but the three free months inside the term push th
 - **Extraction (probabilistic, bounded):** an LLM adapter, or a deterministic mock, reads the deal documents and returns field values with verbatim excerpts. Every excerpt must appear verbatim in the source document, and every value must match its excerpt under the deterministic parsing rules. Anything else is rejected. Live errors never fall back silently to the mock.
 - **Reconciliation gate (deterministic):** an unparsed-concession guard, prose free-month rules, and a strict schedule-vs-prose check. Any disagreement blocks the deal (`BLOCKED_RECONCILIATION`) before approval.
 - **Engine (deterministic):** all money math uses `Decimal` with fixed quantization. Layers A–F compute list value, contract value, realized revenue, effective discount, partner commission, and contribution/DCM. Approval routing is independent of the legal track, and a version hash invalidates prior approvals when a material term changes.
+- **Payment terms:** an independent trigger (Net-30 none, Net-45 Deal Desk Analyst, Net-60 and Net-90 VP Finance). Missing or unsupported terms yield `NEEDS_CLARIFICATION`, never a silent Net-30. Financing cost is shown as a separate metric and is not part of DCM.
+- **Policy binding:** the approval policy (matrix + commercial rules) is a fingerprint inside every version hash. If the policy changes after a deal was routed, approve and sync refuse, the deal is re-routed under the current policy, and old approvals are invalidated (`PENDING_REAPPROVAL`). No CRM write happens in that case.
 - **Audit and sync:** SQLite transactions, a SHA-256 hash-chained audit log with JSONL export, segregation-of-duties checks (no self-approval), and an idempotent CRM-sandbox sync with read-back verification.
 
 Details: [`docs/architecture.md`](docs/architecture.md).
 
 ## Tests and evals
 
-- **226 tests passing** (`python3 -m pytest`): arithmetic, approval matrix, RBAC, re-approval, audit chain, sync, holdout regressions, offer optimizer, dashboard.
-- **Eval vs. a simulated human baseline** (`python3 evals/run_eval.py --mock`): exits non-zero on any mismatch or false clearance.
+- **254 tests passing** (`python3 -m pytest`): arithmetic, approval matrix, RBAC, re-approval, payment terms, policy binding, audit chain, sync, holdout regressions, offer optimizer, dashboard.
+- **Eval vs. a simulated single-pass rule baseline** (`python3 evals/run_eval.py --mock`): the baseline is a deterministic naive extractor written for this repo, **not a human and not an LLM**. No human was timed (`evals/human_baseline.json` is NOT_MEASURED). Exits non-zero on any mismatch or false clearance.
 - **End-to-end demo** (`python3 src/run_demo_flow.py --mock`): intake through CRM sync, including a material change after approval, re-approval, a simulated sync failure with duplicate-free retry, and read-back.
 
 ## Try it yourself
