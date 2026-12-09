@@ -41,7 +41,7 @@ Details: [`docs/architecture.md`](docs/architecture.md).
 
 ## Tests and evals
 
-- **254 tests passing** (`python3 -m pytest`): arithmetic, approval matrix, RBAC, re-approval, payment terms, policy binding, audit chain, sync, holdout regressions, offer optimizer, dashboard.
+- **262 tests passing** (`python3 -m pytest`): arithmetic, approval matrix, RBAC, re-approval, payment terms, policy binding, revalidation of approved deals (incl. on-demand approval invalidation), audit chain, sync, holdout regressions, offer optimizer, dashboard.
 - **Eval vs. a simulated single-pass rule baseline** (`python3 evals/run_eval.py --mock`): the baseline is a deterministic naive extractor written for this repo, **not a human and not an LLM**. No human was timed (`evals/human_baseline.json` is NOT_MEASURED). Exits non-zero on any mismatch or false clearance.
 - **End-to-end demo** (`python3 src/run_demo_flow.py --mock`): intake through CRM sync, including a material change after approval, re-approval, a simulated sync failure with duplicate-free retry, and read-back.
 
