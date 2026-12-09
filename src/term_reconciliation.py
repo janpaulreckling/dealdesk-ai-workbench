@@ -670,11 +670,17 @@ def load_intake(deal_id: str, data_dir: Path, crm: Dict[str, str], extractor,
     commission_recs = by("partner_commission_pct")
     partner_id = crm.get("partner_id", "").strip()
     commission = Decimal(0)
+    # Every document must state the same commission; a conflicting amendment blocks the deal
+    # (same rule as list value and headline discount) instead of being silently ignored.
+    commission_values = sorted({r.value for r in commission_recs})
+    if len(commission_values) > 1:
+        intake.mismatches.append(
+            "partner_commission_pct conflicts between documents: " + ", ".join(commission_values))
     if partner_id:
         if not commission_recs:
             intake.missing.append(f"partner_commission_pct (partner agreement for {partner_id})")
-        else:
-            commission = to_decimal(commission_recs[0].value)
+        elif len(commission_values) == 1:
+            commission = to_decimal(commission_values[0])
     elif commission_recs:
         intake.mismatches.append("partner agreement present but CRM has no partner_id")
 
