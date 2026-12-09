@@ -296,14 +296,21 @@ class XAIAdapter(ProviderAdapter):
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            raise LiveProviderError(f"xai request failed: {exc}") from exc
+            raise LiveProviderError(f"{self.provider} request failed: {exc}") from exc
         try:
             return payload["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
-            raise LiveProviderError("xai response has no text content") from exc
+            raise LiveProviderError(f"{self.provider} response has no text content") from exc
 
 
-PROVIDERS = {"anthropic": AnthropicAdapter, "xai": XAIAdapter}
+class GeminiAdapter(XAIAdapter):
+    """Google Gemini via its OpenAI-compatible endpoint (same request/response shape as xAI)."""
+
+    provider = "gemini"
+    endpoint = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+
+
+PROVIDERS = {"anthropic": AnthropicAdapter, "xai": XAIAdapter, "gemini": GeminiAdapter}
 
 SYSTEM_PROMPT = (
     "You extract commercial terms from a contract document. Reply with JSON only: "
@@ -315,7 +322,9 @@ SYSTEM_PROMPT = (
     "'three complimentary months', '90-day free period') must be reported as free_months_prose with value "
     "'first:N', 'last:N' or 'unspecified:N' (N = number of months, digits). "
     "payment_terms value is Net-30/Net-45/Net-60/Net-90; sla_tier value is standard or custom_sla; "
-    "implementation_fee_list is a decimal without thousands separators; implementation_fee_waived value is 'yes'."
+    "implementation_fee_list is a decimal without thousands separators; implementation_fee_waived value is 'yes'. "
+    "headline_discount_pct value is the number only with two decimals and no % sign (e.g. 15.00). "
+    "list_value value is the number only with two decimals and no currency or thousands separators (e.g. 240000.00)."
 )
 
 
@@ -325,8 +334,11 @@ def adapter_from_env(env: Optional[Dict[str, str]] = None) -> ProviderAdapter:
     if provider not in PROVIDERS:
         raise LiveProviderError(f"LLM_PROVIDER must be one of {sorted(PROVIDERS)}, got {provider!r}")
     timeout = float(env.get("LLM_TIMEOUT_SECONDS") or 60)
+    api_key = env.get("LLM_API_KEY", "").strip()
+    if not api_key and provider == "gemini":
+        api_key = env.get("GEMINI_API_KEY", "").strip()
     return PROVIDERS[provider](model=env.get("LLM_MODEL", "").strip(),
-                               api_key=env.get("LLM_API_KEY", "").strip(),
+                               api_key=api_key,
                                timeout=timeout)
 
 

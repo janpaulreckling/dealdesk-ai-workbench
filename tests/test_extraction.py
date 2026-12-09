@@ -187,3 +187,32 @@ def test_xai_adapter_is_selected_and_parses_openai_style_reply(monkeypatch):
     assert seen["auth"] == "Bearer k"
     assert seen["body"]["model"] == "grok-test"
     assert seen["body"]["messages"][0] == {"role": "system", "content": "sys"}
+
+
+def test_gemini_adapter_uses_gemini_key_and_endpoint(monkeypatch):
+    import io
+    import json as _json
+    from src import term_reconciliation as tr
+
+    adapter = adapter_from_env({"LLM_PROVIDER": "gemini", "LLM_MODEL": "gemini-test",
+                                "GEMINI_API_KEY": "g-key"})
+    assert isinstance(adapter, tr.GeminiAdapter)
+    seen = {}
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        seen["url"] = req.full_url
+        seen["auth"] = req.get_header("Authorization")
+        reply = {"choices": [{"message": {"content": '{"fields": []}'}}]}
+        return _Resp(_json.dumps(reply).encode("utf-8"))
+
+    monkeypatch.setattr(tr.urllib.request, "urlopen", fake_urlopen)
+    assert adapter.complete("sys", "doc") == '{"fields": []}'
+    assert seen["url"].startswith("https://generativelanguage.googleapis.com/v1beta/openai/")
+    assert seen["auth"] == "Bearer g-key"

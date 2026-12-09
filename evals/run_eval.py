@@ -247,6 +247,8 @@ def _read_env_file(path: Path) -> Dict[str, str]:
 def run_live() -> int:
     env = dict(_read_env_file(REPO_ROOT / ".env"))
     env.update({k: v for k, v in os.environ.items() if k.startswith("LLM_")})
+    if env.get("LLM_PROVIDER", "").strip().lower() == "gemini" and not env.get("LLM_API_KEY", "").strip():
+        env["LLM_API_KEY"] = env.get("GEMINI_API_KEY", "")
     missing = [k for k in ("LLM_PROVIDER", "LLM_MODEL", "LLM_API_KEY") if not env.get(k, "").strip()]
     if missing:
         print(f"ERROR: live eval not configured, missing {', '.join(missing)}. "
