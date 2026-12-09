@@ -9,3 +9,4 @@ Paid Schedule:
 Months 1-9: 100% of monthly fee
 Months 10-12: 0% of monthly fee (complimentary, inside the Term)
 Legal Clause: none
+Payment Terms: Net-30

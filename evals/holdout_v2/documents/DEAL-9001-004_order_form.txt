@@ -1,0 +1,10 @@
+ORDER FORM - DealDesk AI Workbench (SYNTHETIC HOLDOUT DOCUMENT)
+Order Form Reference: DEAL-9001-004
+Customer: Holdout Contradiction GmbH (synthetic)
+Term: 12 months
+List Value: USD 100,000.00
+Headline Discount: 20.00%
+Paid Schedule:
+Months 1-12: 100% of monthly fee
+Legal Clause: none
+Payment Terms: Net-30

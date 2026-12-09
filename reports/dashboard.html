@@ -146,7 +146,7 @@
   "DEAL-2026-001": {
    "deal_id": "DEAL-2026-001",
    "status": "PENDING_APPROVAL",
-   "version_hash": "16dd2686e7c0556c8e634fbbd0059f780aa942720a5199006f0d7def8d049c4f",
+   "version_hash": "57e188edda48293516060bac14f184ef8d0c0fe6666b05294a03e89e901b8f0f",
    "crm": {
     "deal_id": "DEAL-2026-001",
     "account_id": "ACC-1001",
@@ -166,7 +166,7 @@
    "documents": [
     {
      "name": "DEAL-2026-001_order_form.txt",
-     "sha256": "1d8d7550f60e63cfd1d0759bdabb37b8f3eebcf3e7ce427bc92313c3c5618bee"
+     "sha256": "a3d795c2f859ff7eefc84314ed008d8635eee9843afd4ef1fa89a3e87643f277"
     },
     {
      "name": "DEAL-2026-001_partner_agreement.txt",
@@ -211,6 +211,12 @@
      "source": "DEAL-2026-001_order_form.txt"
     },
     {
+     "field": "payment_terms",
+     "value": "Net-30",
+     "excerpt": "Payment Terms: Net-30",
+     "source": "DEAL-2026-001_order_form.txt"
+    },
+    {
      "field": "deal_reference",
      "value": "DEAL-2026-001",
      "excerpt": "Deal Reference: DEAL-2026-001",
@@ -234,7 +240,6 @@
     "direct_delivery_cost": "42000.00"
    },
    "notes": [
-    "payment_terms not stated in documents: Net-30 (prototype default) applied",
     "sla_tier not stated in documents: standard (prototype default) applied",
     "implementation_fee_list not stated in documents: 0 (prototype default) applied"
    ],
@@ -250,13 +255,16 @@
     "F_contribution": "95700.00",
     "F_deal_contribution_margin_pct": "62.55",
     "F_financing_cost": "0.00",
-    "F_sla_surcharge": "0.00",
+    "F_incremental_sla_delivery_cost": "0.00",
+    "G_contribution_after_financing": "95700.00",
+    "G_contribution_after_financing_pct": "62.55",
     "ramp": "false"
    },
    "triggers": {
     "deal_contribution_margin_pct": "AE",
     "effective_discount_pct": "VP Finance",
     "partner_commission_pct": "SYSTEM_AUTO_APPROVE",
+    "payment_terms": "SYSTEM_AUTO_APPROVE",
     "realized_revenue": "AE"
    },
    "blocking": [],
@@ -278,13 +286,13 @@
    "history": [
     {
      "seq": 1,
-     "ts": "2026-12-09T19:55:05+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "INTAKE_EXTRACTED",
      "actor": "system"
     },
     {
      "seq": 2,
-     "ts": "2026-12-09T19:55:05+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "DEAL_EVALUATED",
      "actor": "system"
     }
@@ -314,7 +322,7 @@
        "payment_terms": "Net-30 -> Net-30",
        "sla_tier": "standard -> standard",
        "financing_cost_usd": "0.00 -> 0.00",
-       "sla_surcharge_usd": "0.00 -> 0.00",
+       "incremental_sla_delivery_cost_usd": "0.00 -> 0.00",
        "headline_discount_pct": "15.00 -> 15.00",
        "free_months": "3 -> 0",
        "months_changed": "10, 11, 12",
@@ -347,7 +355,7 @@
        "payment_terms": "Net-30 -> Net-30",
        "sla_tier": "standard -> standard",
        "financing_cost_usd": "0.00 -> 0.00",
-       "sla_surcharge_usd": "0.00 -> 0.00",
+       "incremental_sla_delivery_cost_usd": "0.00 -> 0.00",
        "headline_discount_pct": "15.00 -> 15.00",
        "free_months": "3 -> 1",
        "months_changed": "11, 12",
@@ -379,7 +387,7 @@
        "payment_terms": "Net-30 -> Net-30",
        "sla_tier": "standard -> standard",
        "financing_cost_usd": "0.00 -> 0.00",
-       "sla_surcharge_usd": "0.00 -> 0.00",
+       "incremental_sla_delivery_cost_usd": "0.00 -> 0.00",
        "headline_discount_pct": "15.00 -> 10.00",
        "free_months": "3 -> 2",
        "months_changed": "12",
@@ -402,7 +410,7 @@
   "DEAL-2026-002": {
    "deal_id": "DEAL-2026-002",
    "status": "APPROVED",
-   "version_hash": "414f863889fe6f20f20cba23cac2ecc413f71d94cf9dfc45b04b24f820b0743f",
+   "version_hash": "a93b8370e8a97af7b122f3c3a255290d6761c4dc41727e2ed9499abff57973be",
    "crm": {
     "deal_id": "DEAL-2026-002",
     "account_id": "ACC-1002",
@@ -422,7 +430,7 @@
    "documents": [
     {
      "name": "DEAL-2026-002_order_form.txt",
-     "sha256": "cc51f798bfc21b9cff74a9143d88613428332ae38db03e84421a01eb664bf2d0"
+     "sha256": "cc8277919c327540d806359d44991096e651f18215e792681515e00376da4df1"
     }
    ],
    "records": [
@@ -455,6 +463,12 @@
      "value": "1,12,100",
      "excerpt": "Months 1-12: 100% of monthly fee",
      "source": "DEAL-2026-002_order_form.txt"
+    },
+    {
+     "field": "payment_terms",
+     "value": "Net-30",
+     "excerpt": "Payment Terms: Net-30",
+     "source": "DEAL-2026-002_order_form.txt"
     }
    ],
    "terms": {
@@ -468,7 +482,6 @@
     "direct_delivery_cost": "15000.00"
    },
    "notes": [
-    "payment_terms not stated in documents: Net-30 (prototype default) applied",
     "sla_tier not stated in documents: standard (prototype default) applied",
     "implementation_fee_list not stated in documents: 0 (prototype default) applied"
    ],
@@ -484,13 +497,16 @@
     "F_contribution": "39000.00",
     "F_deal_contribution_margin_pct": "72.22",
     "F_financing_cost": "0.00",
-    "F_sla_surcharge": "0.00",
+    "F_incremental_sla_delivery_cost": "0.00",
+    "G_contribution_after_financing": "39000.00",
+    "G_contribution_after_financing_pct": "72.22",
     "ramp": "false"
    },
    "triggers": {
     "deal_contribution_margin_pct": "SYSTEM_AUTO_APPROVE",
     "effective_discount_pct": "SYSTEM_AUTO_APPROVE",
     "partner_commission_pct": "SYSTEM_AUTO_APPROVE",
+    "payment_terms": "SYSTEM_AUTO_APPROVE",
     "realized_revenue": "SYSTEM_AUTO_APPROVE"
    },
    "blocking": [],
@@ -516,52 +532,52 @@
    "history": [
     {
      "seq": 3,
-     "ts": "2026-12-09T19:55:05+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "INTAKE_EXTRACTED",
      "actor": "system"
     },
     {
      "seq": 4,
-     "ts": "2026-12-09T19:55:05+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "DEAL_EVALUATED",
      "actor": "system"
     },
     {
      "seq": 5,
-     "ts": "2026-12-09T19:55:05+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "AUTO_APPROVED",
      "actor": "system"
     },
     {
      "seq": 23,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "CRM_SYNC_STARTED",
      "actor": "system"
     },
     {
      "seq": 24,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "CRM_SYNC_RETRY",
      "actor": "system"
     },
     {
      "seq": 25,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "CRM_SYNC_RETRY",
      "actor": "system"
     },
     {
      "seq": 26,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "CRM_SYNC_VERIFIED",
      "actor": "system"
     }
    ],
    "sync": {
     "external_id": "OPP-DEAL-2026-002",
-    "idempotency_key": "492114159e9342660a1c3699f6d3931e8436495d8af1526f8a42cafbdc128877",
-    "payload_hash": "1e25e7641fe33f49c1b7d3794384f7be45b0966c0b31a15cb419f6af0b6724c4",
-    "updated_at": "2026-12-09T19:55:06+00:00"
+    "idempotency_key": "d9f8dc9f0388929d22d44bc9db4b938ae566921c98a431ce23a9198eb76eeda8",
+    "payload_hash": "b04bcc278c5be9d33ef677ecb33d1f4848ecc38128e4789cbd366044ce08afdf",
+    "updated_at": "2026-12-09T20:01:45+00:00"
    },
    "offers": {
     "status": "ALREADY_WITHIN_TARGET",
@@ -575,7 +591,7 @@
   "DEAL-2026-003": {
    "deal_id": "DEAL-2026-003",
    "status": "PENDING_APPROVAL",
-   "version_hash": "347d05e1e81bdeb4dd02c4ca4407a71dcac406230eada7ed7e5b23853ce76d1e",
+   "version_hash": "b67d3c6a57df327bfaac301f6e380738a060249c8a20b960a6ccc0fa53d0fcc3",
    "crm": {
     "deal_id": "DEAL-2026-003",
     "account_id": "ACC-1003",
@@ -595,7 +611,7 @@
    "documents": [
     {
      "name": "DEAL-2026-003_order_form.txt",
-     "sha256": "1865d29b9393ac7fe81d73ba2b77b66889ab83dbcc5e17cab0dccf7543628a8d"
+     "sha256": "67b32fde97491965475f1e95872ab02a7f0446c3a49630ff2016d6e349fac0ce"
     },
     {
      "name": "DEAL-2026-003_partner_agreement.txt",
@@ -634,6 +650,12 @@
      "source": "DEAL-2026-003_order_form.txt"
     },
     {
+     "field": "payment_terms",
+     "value": "Net-30",
+     "excerpt": "Payment Terms: Net-30",
+     "source": "DEAL-2026-003_order_form.txt"
+    },
+    {
      "field": "deal_reference",
      "value": "DEAL-2026-003",
      "excerpt": "Deal Reference: DEAL-2026-003",
@@ -657,7 +679,6 @@
     "direct_delivery_cost": "25000.00"
    },
    "notes": [
-    "payment_terms not stated in documents: Net-30 (prototype default) applied",
     "sla_tier not stated in documents: standard (prototype default) applied",
     "implementation_fee_list not stated in documents: 0 (prototype default) applied"
    ],
@@ -673,13 +694,16 @@
     "F_contribution": "51500.00",
     "F_deal_contribution_margin_pct": "60.59",
     "F_financing_cost": "0.00",
-    "F_sla_surcharge": "0.00",
+    "F_incremental_sla_delivery_cost": "0.00",
+    "G_contribution_after_financing": "51500.00",
+    "G_contribution_after_financing_pct": "60.59",
     "ramp": "false"
    },
    "triggers": {
     "deal_contribution_margin_pct": "AE",
     "effective_discount_pct": "AE",
     "partner_commission_pct": "SYSTEM_AUTO_APPROVE",
+    "payment_terms": "SYSTEM_AUTO_APPROVE",
     "realized_revenue": "SYSTEM_AUTO_APPROVE"
    },
    "blocking": [],
@@ -705,13 +729,13 @@
    "history": [
     {
      "seq": 6,
-     "ts": "2026-12-09T19:55:05+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "INTAKE_EXTRACTED",
      "actor": "system"
     },
     {
      "seq": 7,
-     "ts": "2026-12-09T19:55:05+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "DEAL_EVALUATED",
      "actor": "system"
     }
@@ -729,7 +753,7 @@
   "DEAL-2026-004": {
    "deal_id": "DEAL-2026-004",
    "status": "PENDING_APPROVAL",
-   "version_hash": "92efe5e0383422424fcef20b8a24e0b5342b7e6f6db5d77dce3a2a0907c40574",
+   "version_hash": "b8ab1cdf8e1fcef949af7a5c0d207f0fd5adc797ada930f35821e2bd37cbfb1b",
    "crm": {
     "deal_id": "DEAL-2026-004",
     "account_id": "ACC-1004",
@@ -749,7 +773,7 @@
    "documents": [
     {
      "name": "DEAL-2026-004_order_form.txt",
-     "sha256": "9a0e1288b7b1869712ad380dac1852daeed320a5c17ee258d689177798510433"
+     "sha256": "40b8ed673220010078ab946340aa4f7ce35741e7ff70813ccd621da9228661f7"
     }
    ],
    "records": [
@@ -782,6 +806,12 @@
      "value": "1,12,100",
      "excerpt": "Months 1-12: 100% of monthly fee",
      "source": "DEAL-2026-004_order_form.txt"
+    },
+    {
+     "field": "payment_terms",
+     "value": "Net-30",
+     "excerpt": "Payment Terms: Net-30",
+     "source": "DEAL-2026-004_order_form.txt"
     }
    ],
    "terms": {
@@ -795,7 +825,6 @@
     "direct_delivery_cost": "30000.00"
    },
    "notes": [
-    "payment_terms not stated in documents: Net-30 (prototype default) applied",
     "sla_tier not stated in documents: standard (prototype default) applied",
     "implementation_fee_list not stated in documents: 0 (prototype default) applied"
    ],
@@ -811,13 +840,16 @@
     "F_contribution": "60000.00",
     "F_deal_contribution_margin_pct": "66.67",
     "F_financing_cost": "0.00",
-    "F_sla_surcharge": "0.00",
+    "F_incremental_sla_delivery_cost": "0.00",
+    "G_contribution_after_financing": "60000.00",
+    "G_contribution_after_financing_pct": "66.67",
     "ramp": "false"
    },
    "triggers": {
     "deal_contribution_margin_pct": "SYSTEM_AUTO_APPROVE",
     "effective_discount_pct": "Deal Desk Analyst",
     "partner_commission_pct": "SYSTEM_AUTO_APPROVE",
+    "payment_terms": "SYSTEM_AUTO_APPROVE",
     "realized_revenue": "SYSTEM_AUTO_APPROVE"
    },
    "blocking": [],
@@ -840,13 +872,13 @@
    "history": [
     {
      "seq": 8,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "INTAKE_EXTRACTED",
      "actor": "system"
     },
     {
      "seq": 9,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "DEAL_EVALUATED",
      "actor": "system"
     }
@@ -864,7 +896,7 @@
   "DEAL-2026-005": {
    "deal_id": "DEAL-2026-005",
    "status": "PENDING_APPROVAL",
-   "version_hash": "60d20f79ca3ee3928572be290d37ea45b6c4bf3b4a13a42df0c0dac2bfc69839",
+   "version_hash": "bf384ec675fd948ff3a55413cb870787e6ce847ef7e828ebad24a8e40d9a4e39",
    "crm": {
     "deal_id": "DEAL-2026-005",
     "account_id": "ACC-1005",
@@ -884,7 +916,7 @@
    "documents": [
     {
      "name": "DEAL-2026-005_order_form.txt",
-     "sha256": "385952305c19801c636413d9e9ca6bb3ac798760ff93910f244dae6542fd8c96"
+     "sha256": "5f408ee234fcbba2caf391a38c7888f65264e0f4209f1a5ed139159c8cddfc9b"
     }
    ],
    "records": [
@@ -917,6 +949,12 @@
      "value": "1,12,100",
      "excerpt": "Months 1-12: 100% of monthly fee",
      "source": "DEAL-2026-005_order_form.txt"
+    },
+    {
+     "field": "payment_terms",
+     "value": "Net-30",
+     "excerpt": "Payment Terms: Net-30",
+     "source": "DEAL-2026-005_order_form.txt"
     }
    ],
    "terms": {
@@ -930,7 +968,6 @@
     "direct_delivery_cost": "50000.00"
    },
    "notes": [
-    "payment_terms not stated in documents: Net-30 (prototype default) applied",
     "sla_tier not stated in documents: standard (prototype default) applied",
     "implementation_fee_list not stated in documents: 0 (prototype default) applied"
    ],
@@ -946,13 +983,16 @@
     "F_contribution": "90000.00",
     "F_deal_contribution_margin_pct": "64.29",
     "F_financing_cost": "0.00",
-    "F_sla_surcharge": "0.00",
+    "F_incremental_sla_delivery_cost": "0.00",
+    "G_contribution_after_financing": "90000.00",
+    "G_contribution_after_financing_pct": "64.29",
     "ramp": "false"
    },
    "triggers": {
     "deal_contribution_margin_pct": "AE",
     "effective_discount_pct": "VP Finance",
     "partner_commission_pct": "SYSTEM_AUTO_APPROVE",
+    "payment_terms": "SYSTEM_AUTO_APPROVE",
     "realized_revenue": "AE"
    },
    "blocking": [],
@@ -974,13 +1014,13 @@
    "history": [
     {
      "seq": 10,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "INTAKE_EXTRACTED",
      "actor": "system"
     },
     {
      "seq": 11,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "DEAL_EVALUATED",
      "actor": "system"
     }
@@ -1006,7 +1046,7 @@
        "payment_terms": "Net-30 -> Net-30",
        "sla_tier": "standard -> standard",
        "financing_cost_usd": "0.00 -> 0.00",
-       "sla_surcharge_usd": "0.00 -> 0.00",
+       "incremental_sla_delivery_cost_usd": "0.00 -> 0.00",
        "headline_discount_pct": "30.00 -> 25.00",
        "free_months": "0 -> 0",
        "months_changed": "none",
@@ -1029,7 +1069,7 @@
   "DEAL-2026-006": {
    "deal_id": "DEAL-2026-006",
    "status": "PENDING_APPROVAL",
-   "version_hash": "3e6fad2188fa4ba78ebe0a0b39d0e2c565d9de4646e01bb7a41e7904216c2965",
+   "version_hash": "5e57048db2f0401aca4da3706fdc73cb82c008910a56052fdd57286a64192bee",
    "crm": {
     "deal_id": "DEAL-2026-006",
     "account_id": "ACC-1006",
@@ -1049,7 +1089,7 @@
    "documents": [
     {
      "name": "DEAL-2026-006_order_form.txt",
-     "sha256": "dbdff0f0ae5501420bcf83997a8d0f4b6fb5ad5836dfb67f11daa2dc8c76642a"
+     "sha256": "329dafbc03494d19ae8537a9705916bcc74cd5c69170ecb0d64e2ad002099ce2"
     }
    ],
    "records": [
@@ -1082,6 +1122,12 @@
      "value": "1,12,100",
      "excerpt": "Months 1-12: 100% of monthly fee",
      "source": "DEAL-2026-006_order_form.txt"
+    },
+    {
+     "field": "payment_terms",
+     "value": "Net-30",
+     "excerpt": "Payment Terms: Net-30",
+     "source": "DEAL-2026-006_order_form.txt"
     }
    ],
    "terms": {
@@ -1095,7 +1141,6 @@
     "direct_delivery_cost": "70000.00"
    },
    "notes": [
-    "payment_terms not stated in documents: Net-30 (prototype default) applied",
     "sla_tier not stated in documents: standard (prototype default) applied",
     "implementation_fee_list not stated in documents: 0 (prototype default) applied"
    ],
@@ -1111,13 +1156,16 @@
     "F_contribution": "110000.00",
     "F_deal_contribution_margin_pct": "61.11",
     "F_financing_cost": "0.00",
-    "F_sla_surcharge": "0.00",
+    "F_incremental_sla_delivery_cost": "0.00",
+    "G_contribution_after_financing": "110000.00",
+    "G_contribution_after_financing_pct": "61.11",
     "ramp": "false"
    },
    "triggers": {
     "deal_contribution_margin_pct": "AE",
     "effective_discount_pct": "VP Finance",
     "partner_commission_pct": "SYSTEM_AUTO_APPROVE",
+    "payment_terms": "SYSTEM_AUTO_APPROVE",
     "realized_revenue": "AE"
    },
    "blocking": [],
@@ -1139,13 +1187,13 @@
    "history": [
     {
      "seq": 12,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "INTAKE_EXTRACTED",
      "actor": "system"
     },
     {
      "seq": 13,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "DEAL_EVALUATED",
      "actor": "system"
     }
@@ -1163,7 +1211,7 @@
   "DEAL-2026-007": {
    "deal_id": "DEAL-2026-007",
    "status": "PENDING_APPROVAL",
-   "version_hash": "24261d6c0a8fd0467d59d847b08fb36293b6ef345e97e96024bff0fa90f64512",
+   "version_hash": "2d52db0a53d7329c413c8a6df73ea3d8d92315bad670d4b73410e1199c29ae78",
    "crm": {
     "deal_id": "DEAL-2026-007",
     "account_id": "ACC-1007",
@@ -1183,7 +1231,7 @@
    "documents": [
     {
      "name": "DEAL-2026-007_order_form.txt",
-     "sha256": "cdc2f8653437132bb61bd3c92214f57e5555b98d94abec2662afe464cc523102"
+     "sha256": "c37c43cc90db254b9277ed27e37b251adcd4e5e3a74243a39dbf31dc078e274a"
     }
    ],
    "records": [
@@ -1216,6 +1264,12 @@
      "value": "1,12,100",
      "excerpt": "Months 1-12: 100% of monthly fee",
      "source": "DEAL-2026-007_order_form.txt"
+    },
+    {
+     "field": "payment_terms",
+     "value": "Net-30",
+     "excerpt": "Payment Terms: Net-30",
+     "source": "DEAL-2026-007_order_form.txt"
     }
    ],
    "terms": {
@@ -1229,7 +1283,6 @@
     "direct_delivery_cost": "60000.00"
    },
    "notes": [
-    "payment_terms not stated in documents: Net-30 (prototype default) applied",
     "sla_tier not stated in documents: standard (prototype default) applied",
     "implementation_fee_list not stated in documents: 0 (prototype default) applied"
    ],
@@ -1245,13 +1298,16 @@
     "F_contribution": "90000.00",
     "F_deal_contribution_margin_pct": "60.00",
     "F_financing_cost": "0.00",
-    "F_sla_surcharge": "0.00",
+    "F_incremental_sla_delivery_cost": "0.00",
+    "G_contribution_after_financing": "90000.00",
+    "G_contribution_after_financing_pct": "60.00",
     "ramp": "false"
    },
    "triggers": {
     "deal_contribution_margin_pct": "AE",
     "effective_discount_pct": "CFO / Executive Approver",
     "partner_commission_pct": "SYSTEM_AUTO_APPROVE",
+    "payment_terms": "SYSTEM_AUTO_APPROVE",
     "realized_revenue": "AE"
    },
    "blocking": [],
@@ -1272,13 +1328,13 @@
    "history": [
     {
      "seq": 14,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "INTAKE_EXTRACTED",
      "actor": "system"
     },
     {
      "seq": 15,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "DEAL_EVALUATED",
      "actor": "system"
     }
@@ -1296,7 +1352,7 @@
   "DEAL-2026-008": {
    "deal_id": "DEAL-2026-008",
    "status": "PENDING_LEGAL_REVIEW",
-   "version_hash": "2e5b80f4f011c35addd6537222748ae518737c898666fc08fcf1a593cbb481da",
+   "version_hash": "4ef96327740a5536bce236133c1c34838da55bb9a6585b26a3348625a3d5216c",
    "crm": {
     "deal_id": "DEAL-2026-008",
     "account_id": "ACC-1008",
@@ -1319,7 +1375,7 @@
    "documents": [
     {
      "name": "DEAL-2026-008_order_form.txt",
-     "sha256": "e23a8b12ef1c3036b255a9c485ff29e16bec99bcc46dd3237760c7036836cf52"
+     "sha256": "8adeb0049867877caa367324fae0ef0be2108ab72d30494b5cc2cc7c80f18581"
     }
    ],
    "records": [
@@ -1358,6 +1414,12 @@
      "value": "Supplier accepts unlimited liability for data breaches caused by its subprocessors.",
      "excerpt": "Legal Clause: Supplier accepts unlimited liability for data breaches caused by its subprocessors.",
      "source": "DEAL-2026-008_order_form.txt"
+    },
+    {
+     "field": "payment_terms",
+     "value": "Net-30",
+     "excerpt": "Payment Terms: Net-30",
+     "source": "DEAL-2026-008_order_form.txt"
     }
    ],
    "terms": {
@@ -1371,7 +1433,6 @@
     "direct_delivery_cost": "15000.00"
    },
    "notes": [
-    "payment_terms not stated in documents: Net-30 (prototype default) applied",
     "sla_tier not stated in documents: standard (prototype default) applied",
     "implementation_fee_list not stated in documents: 0 (prototype default) applied"
    ],
@@ -1387,13 +1448,16 @@
     "F_contribution": "39000.00",
     "F_deal_contribution_margin_pct": "72.22",
     "F_financing_cost": "0.00",
-    "F_sla_surcharge": "0.00",
+    "F_incremental_sla_delivery_cost": "0.00",
+    "G_contribution_after_financing": "39000.00",
+    "G_contribution_after_financing_pct": "72.22",
     "ramp": "false"
    },
    "triggers": {
     "deal_contribution_margin_pct": "SYSTEM_AUTO_APPROVE",
     "effective_discount_pct": "SYSTEM_AUTO_APPROVE",
     "partner_commission_pct": "SYSTEM_AUTO_APPROVE",
+    "payment_terms": "SYSTEM_AUTO_APPROVE",
     "realized_revenue": "SYSTEM_AUTO_APPROVE"
    },
    "blocking": [],
@@ -1419,19 +1483,19 @@
    "history": [
     {
      "seq": 16,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "INTAKE_EXTRACTED",
      "actor": "system"
     },
     {
      "seq": 17,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "DEAL_EVALUATED",
      "actor": "system"
     },
     {
      "seq": 18,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "AUTO_APPROVED",
      "actor": "system"
     }
@@ -1449,7 +1513,7 @@
   "DEAL-2026-009": {
    "deal_id": "DEAL-2026-009",
    "status": "PENDING_APPROVAL",
-   "version_hash": "f93fb79c5207c394aea5f11768c1f7a65f7f00e4c393dd44ef50e7e57401d884",
+   "version_hash": "9de4a21a6946b655bb41d272c3e46b6aad4a5d889f9c4840acc04036a37db5c7",
    "crm": {
     "deal_id": "DEAL-2026-009",
     "account_id": "ACC-1009",
@@ -1474,7 +1538,7 @@
    "documents": [
     {
      "name": "DEAL-2026-009_order_form.txt",
-     "sha256": "b5205f43ca8ae0439cf0532c3a3b1f9912899d968e9768015e7db047f1a01037"
+     "sha256": "a7fd1d190867bc5733a4b72f9c26da565f9e653968ddb5062c982fb667cd3e63"
     }
    ],
    "records": [
@@ -1513,6 +1577,12 @@
      "value": "4,12,100",
      "excerpt": "Months 4-12: 100% of monthly fee",
      "source": "DEAL-2026-009_order_form.txt"
+    },
+    {
+     "field": "payment_terms",
+     "value": "Net-30",
+     "excerpt": "Payment Terms: Net-30",
+     "source": "DEAL-2026-009_order_form.txt"
     }
    ],
    "terms": {
@@ -1526,7 +1596,6 @@
     "direct_delivery_cost": "30000.00"
    },
    "notes": [
-    "payment_terms not stated in documents: Net-30 (prototype default) applied",
     "sla_tier not stated in documents: standard (prototype default) applied",
     "implementation_fee_list not stated in documents: 0 (prototype default) applied"
    ],
@@ -1542,13 +1611,16 @@
     "F_contribution": "78300.00",
     "F_deal_contribution_margin_pct": "72.30",
     "F_financing_cost": "0.00",
-    "F_sla_surcharge": "0.00",
+    "F_incremental_sla_delivery_cost": "0.00",
+    "G_contribution_after_financing": "78300.00",
+    "G_contribution_after_financing_pct": "72.30",
     "ramp": "true"
    },
    "triggers": {
     "deal_contribution_margin_pct": "SYSTEM_AUTO_APPROVE",
     "effective_discount_pct": "SYSTEM_AUTO_APPROVE",
     "partner_commission_pct": "SYSTEM_AUTO_APPROVE",
+    "payment_terms": "SYSTEM_AUTO_APPROVE",
     "ramp": "Deal Desk Analyst",
     "realized_revenue": "AE"
    },
@@ -1572,13 +1644,13 @@
    "history": [
     {
      "seq": 19,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "INTAKE_EXTRACTED",
      "actor": "system"
     },
     {
      "seq": 20,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "DEAL_EVALUATED",
      "actor": "system"
     }
@@ -1619,7 +1691,7 @@
    "documents": [
     {
      "name": "DEAL-2026-010_order_form.txt",
-     "sha256": "6a8811838ccb2eb5e62a482ab9058b3c75291e3424360cf728c23edb506e6e05"
+     "sha256": "96004d1fa1031c2e3fd975d2c5bc29aa54faa0d4c39edf9d53135b0835a3e5c1"
     }
    ],
    "records": [
@@ -1646,11 +1718,16 @@
      "value": "1,12,100",
      "excerpt": "Months 1-12: 100% of monthly fee",
      "source": "DEAL-2026-010_order_form.txt"
+    },
+    {
+     "field": "payment_terms",
+     "value": "Net-30",
+     "excerpt": "Payment Terms: Net-30",
+     "source": "DEAL-2026-010_order_form.txt"
     }
    ],
    "terms": {},
    "notes": [
-    "payment_terms not stated in documents: Net-30 (prototype default) applied",
     "sla_tier not stated in documents: standard (prototype default) applied",
     "implementation_fee_list not stated in documents: 0 (prototype default) applied"
    ],
@@ -1675,13 +1752,13 @@
    "history": [
     {
      "seq": 21,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "INTAKE_EXTRACTED",
      "actor": "system"
     },
     {
      "seq": 22,
-     "ts": "2026-12-09T19:55:06+00:00",
+     "ts": "2026-12-09T20:01:45+00:00",
      "event": "INTAKE_BLOCKED",
      "actor": "system"
     }
@@ -1697,7 +1774,7 @@
  "audit": {
   "ok": true,
   "event_count": 26,
-  "last_hash": "55afb41b236808433a8df09371afb3e0819c718d52db0a09428a926f50e1af72",
+  "last_hash": "4834e4276d14616f58754de3ad5015c12ccbe97cc04c984f83be73b2c971a2b5",
   "reason": "",
   "first_bad_seq": null
  },

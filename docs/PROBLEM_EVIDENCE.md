@@ -27,7 +27,7 @@ Not found (no public source found for these; no claim is made):
 
 All thresholds, roles and rules below are invented for this demo. They are not GitLab, Numeric, Salesforce or any real company's policy.
 
-- `config/commercial_rules.json`: waterfall layers A-F, ramp rule, legal track, re-approval, segregation of duties, and `prototype_default_policy` (10 % annual cost of capital, 30-day baseline, custom-SLA surcharge 6,000 USD): configurable reference values, not company policy. SYNTHETIC.
+- `config/commercial_rules.json`: waterfall layers A-F, ramp rule, legal track, re-approval, segregation of duties, and `prototype_default_policy` (10 % annual cost of capital, 30-day baseline, custom-incremental SLA delivery cost 6,000 USD): configurable reference values, not company policy. SYNTHETIC.
 - `config/approval_matrix.json`: independent triggers (effective discount, DCM, realized revenue, partner commission, ramp); highest financial tier wins; separate Legal Counsel track. SYNTHETIC.
 - `config/negotiation_levers.json`: levers and offer constraints (labelled `prototype_default_policy`, not a company policy). SYNTHETIC.
 - `data/commercial_playbooks.md`: playbook sections with version number. SYNTHETIC.
@@ -35,7 +35,7 @@ All thresholds, roles and rules below are invented for this demo. They are not G
 
 ## 3. Synthetic demo results (MEASURED in this repo; not market evidence)
 
-Source: `python3 evals/run_eval.py --mock` (2026-12-08), report in `output/eval_report_mock.json`, 16 synthetic cases (10 CRM deals + 6 holdout).
+Source: `python3 evals/run_eval.py --mock` (2026-12-08), report in `output/eval_report_mock.json`, 16 synthetic cases (10 CRM deals + 6 holdout_v2 deals, the holdout with payment terms stated).
 
 - MEASURED: dealdesk_workflow (mock extractor + engine) matched expected_by_spec on 16 of 16 cases; 0 mismatches, 0 false clearances. There is no pinned known mismatch any more: DEAL-9001-002 (free months written only in prose) is now caught by a deterministic prose rule. Any future deviation or false clearance makes the run exit 1.
 - MEASURED: SIMULATED_BASELINE (a deterministic naive extractor written for this repo, not an LLM) matched 8 of 16.

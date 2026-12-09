@@ -19,7 +19,7 @@ def signature(headline="15", fractions=None, legal=()):
         deal_id="DEAL-2026-001", term_months=12, list_value=D("240000"),
         headline_discount_pct=D(headline),
         paid_month_fractions=fractions or tuple([D(1)] * 9 + [D(0)] * 3),
-        partner_commission_pct=D("10"), direct_delivery_cost=D("42000"),
+        partner_commission_pct=D("10"), direct_delivery_cost=D("42000"), payment_terms="Net-30",
     )
 
 

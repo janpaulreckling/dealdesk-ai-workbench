@@ -1,6 +1,6 @@
 # Evals
 
-Compares two systems on identical inputs (16 synthetic cases: 10 CRM deals in `data/`, 6 holdout deals in `evals/holdout/`).
+Compares two systems on identical inputs (16 synthetic cases: 10 CRM deals in `data/`, 6 holdout deals). Two document sets: `evals/holdout/documents` is the ORIGINAL holdout and states no customer payment terms, so it is a regression for NEEDS_CLARIFICATION (see `tests/test_holdout_regressions.py`). `evals/holdout_v2/documents` is an UPDATED copy with `Payment Terms: Net-30` added; `run_eval.py` uses it and reports it as `holdout_v2`. It is not an unchanged independent holdout.
 
 - `dealdesk_workflow`: the real pipeline in mock mode (`load_intake` + `evaluate` + `optimize`). MEASURED.
 - `SIMULATED_BASELINE`: a deterministic stand-in inside `run_eval.py` (first number after "Headline"/"Term"/"List Value", ignores schedule and prose, all months paid, no CRM check). It is NOT an LLM and says nothing about real LLM accuracy.

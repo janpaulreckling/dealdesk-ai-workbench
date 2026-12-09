@@ -20,7 +20,7 @@ DOCS = [{"name": "d.txt", "sha256": "a" * 64}]
 def sig(**over):
     base = dict(deal_id="DEAL-2026-001", term_months=12, list_value=D("240000"),
                 headline_discount_pct=D("15"), paid_month_fractions=tuple([D(1)] * 9 + [D(0)] * 3),
-                partner_commission_pct=D("10"), direct_delivery_cost=D("42000"))
+                partner_commission_pct=D("10"), direct_delivery_cost=D("42000"), payment_terms="Net-30")
     base.update(over)
     return DealTerms(**base)
 
@@ -36,7 +36,7 @@ def test_defaults_leave_signature_numbers_unchanged():
     assert (w.list_value, w.contract_value, w.realized_revenue) == (D("240000.00"), D("204000.00"), D("153000.00"))
     assert (w.effective_discount_pct, w.partner_commission, w.contribution, w.dcm_pct) == (
         D("36.25"), D("15300.00"), D("95700.00"), D("62.55"))
-    assert w.financing_cost == D("0.00") and w.sla_surcharge == D("0.00")
+    assert w.financing_cost == D("0.00") and w.incremental_sla_delivery_cost == D("0.00")
 
 
 def test_net60_financing_hand_check():
@@ -44,7 +44,9 @@ def test_net60_financing_hand_check():
     expected = q_money(D("153000") * D(POLICY["cost_of_capital_pct_annual"]) / 100 * 30 / 365)
     assert expected == D("1257.53")
     assert w.financing_cost == D("1257.53")
-    assert w.contribution == D("95700.00") - D("1257.53")
+    # Financing is kept out of gross contribution and DCM; it only shows in the separately labeled metric.
+    assert w.contribution == D("95700.00") and w.dcm_pct == D("62.55")
+    assert w.contribution_after_financing == D("95700.00") - D("1257.53")
     assert w.realized_revenue == D("153000.00")  # financing is a cost, not a discount
 
 
@@ -54,12 +56,12 @@ def test_financing_scales_with_days_beyond_baseline(terms, days):
     assert w.financing_cost == q_money(D("153000") * D("0.10") * days / 365)
 
 
-def test_custom_sla_surcharge_comes_from_policy_and_lowers_contribution():
+def test_custom_incremental_sla_delivery_cost_comes_from_policy_and_lowers_contribution():
     base = compute_waterfall(sig(), POLICY)
     w = compute_waterfall(sig(sla_tier="custom_sla"), POLICY)
-    assert w.sla_surcharge == D(POLICY["sla_surcharge_usd"]["custom_sla"]) == D("6000.00")
+    assert w.incremental_sla_delivery_cost == D(POLICY["incremental_sla_delivery_cost_usd"]["custom_sla"]) == D("6000.00")
     assert w.contribution == base.contribution - D("6000.00")
-    changed = dict(POLICY, sla_surcharge_usd={"standard": "0.00", "custom_sla": "1000.00"})
+    changed = dict(POLICY, incremental_sla_delivery_cost_usd={"standard": "0.00", "custom_sla": "1000.00"})
     assert compute_waterfall(sig(sla_tier="custom_sla"), changed).contribution == base.contribution - D("1000.00")
 
 
@@ -78,7 +80,7 @@ def test_onboarding_fee_and_waiver_layers():
 
 def test_new_layer_keys_are_present_and_stable():
     layers = compute_waterfall(sig(), POLICY).as_layers()
-    for key in ("A_onboarding_fee", "C_onboarding_charged", "F_sla_surcharge", "F_financing_cost"):
+    for key in ("A_onboarding_fee", "C_onboarding_charged", "F_incremental_sla_delivery_cost", "F_financing_cost"):
         assert key in layers
     assert layers["C_realized_revenue"] == "153000.00"
 
@@ -131,7 +133,8 @@ def test_intake_applies_defaults_and_records_notes():
     t = intake.terms
     assert (t.payment_terms, t.sla_tier, t.onboarding_fee_list, t.waived_implementation_fee) == (
         "Net-30", "standard", D("0"), False)
-    assert "payment_terms not stated in documents: Net-30 (prototype default) applied" in intake.notes
+    # Payment terms come from the order form (no default); only sla_tier and fees still use prototype defaults.
+    assert not any(n.startswith("payment_terms") for n in intake.notes)
     assert any(n.startswith("sla_tier not stated") for n in intake.notes)
     assert any(n.startswith("implementation_fee_list not stated") for n in intake.notes)
 

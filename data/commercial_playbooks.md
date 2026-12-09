@@ -1,6 +1,6 @@
 # Commercial Playbook — DealDesk AI Workbench
 
-**Version:** 1.0.0 · **Status:** synthetic demo playbook (Meilenstein 1) · **Currency:** USD
+**Version:** 1.1.0 · **Status:** synthetic demo playbook (Meilenstein 1) · **Currency:** USD
 
 This playbook is the policy text the engine applies. The machine-readable thresholds live in `config/approval_matrix.json`; the calculation rules live in `config/commercial_rules.json`. If the two disagree, the config files win and this document must be updated.
 
@@ -29,7 +29,7 @@ Each month of the term has a paid-month fraction (1.0 = full fee, 0.0 = free). R
 A deal is a ramp if its paid months use more than one distinct non-zero fraction. Ramp deals require at least Deal Desk Analyst approval, regardless of the discount band.
 
 ### §2.3 Required deal data
-Before routing, the following must be present and reconciled against the documents: deal ID, term in months, list value, headline discount, direct delivery cost, paid-month fractions, partner commission percentage. Missing mandatory data blocks routing (state BLOCKED_MISSING_DATA). No defaults are assumed.
+Before routing, the following must be present and reconciled against the documents: deal ID, term in months, list value, headline discount, direct delivery cost, paid-month fractions, partner commission percentage, customer payment terms (§3.4). Missing mandatory data blocks routing (state BLOCKED_MISSING_DATA). Missing or unsupported payment terms state NEEDS_CLARIFICATION. No defaults are assumed.
 
 ---
 
@@ -39,10 +39,24 @@ Before routing, the following must be present and reconciled against the documen
 Partner commission = commission % × realized revenue (not list value). A partner paid on list value while the customer pays less is a margin leak and must be reviewed.
 
 ### §3.2 Deal Contribution Margin (DCM)
-DCM = (realized revenue − partner commission − direct delivery cost) / realized revenue. Bands are in `approval_matrix.json`. DCM below 35 % goes to the CFO / Executive Approver.
+DCM = (realized revenue − partner commission − direct delivery cost − incremental SLA delivery cost) / realized revenue. Financing cost is NOT part of DCM. Bands are in `approval_matrix.json`. DCM below 35 % goes to the CFO / Executive Approver.
+
+Separately, *contribution after financing* = DCM contribution − financing cost (financing = realized revenue × cost of capital × days beyond the 30-day baseline / 365). It is an informational metric and does not drive routing.
 
 ### §3.3 Partner commission bands
 Commission ≤ 10 % → SYSTEM_AUTO_APPROVE; ≤ 15 % → AE; ≤ 20 % → Deal Desk Analyst; > 20 % → VP Finance. Any change to the commission percentage is a material change (§4.3).
+
+### §3.4 Customer payment terms
+Payment terms are an independent approval trigger, evaluated regardless of profitability:
+
+| Terms | Minimum financial tier |
+|---|---|
+| Net-30 | no escalation (SYSTEM_AUTO_APPROVE) |
+| Net-45 | Deal Desk Analyst |
+| Net-60 | VP Finance |
+| Net-90 | VP Finance |
+
+Missing or unsupported terms (for example Net-120 or free text) are never defaulted to Net-30: the deal is NEEDS_CLARIFICATION and cannot be approved or synced until the terms are stated, for example by an amendment. A payment-terms amendment replaces the order-form value. The payment-term trigger never lowers a higher tier and never bypasses a block or the legal track.
 
 ---
 
