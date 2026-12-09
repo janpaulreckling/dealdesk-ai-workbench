@@ -37,6 +37,11 @@ STATUS_APPROVED = "APPROVED"
 STATUS_BLOCKED_MISSING = "BLOCKED_MISSING_DATA"
 STATUS_BLOCKED_RECON = "BLOCKED_RECONCILIATION"
 STATUS_NEEDS_CLARIFICATION = "NEEDS_CLARIFICATION"
+_INTAKE_TO_STATUS = {
+    "BLOCKED_MISSING_DATA": STATUS_BLOCKED_MISSING,
+    "BLOCKED_RECONCILIATION": STATUS_BLOCKED_RECON,
+    "NEEDS_CLARIFICATION": STATUS_NEEDS_CLARIFICATION,
+}
 
 LEGAL_NOT_REQUIRED = "NOT_REQUIRED"
 LEGAL_REQUIRED = "LEGAL_REVIEW_REQUIRED"
@@ -289,17 +294,27 @@ class DealService:
             self._ingest(deal_id, actor_id, amendments=[])
         return self.view(deal_id)
 
+    def reevaluate(self, deal_id: str, actor_id: str) -> DealView:
+        """Fresh evaluation of a blocked deal after its inputs were corrected.
+
+        Old approvals stay inactive: a corrected deal needs new approvals, even if the
+        corrected version hashes to the same value as the one that was approved before.
+        """
+        row = self._require(deal_id)
+        if not _is_blocked(row["status"]):
+            raise DealServiceError(f"{deal_id} is {row['status']}; re-evaluation applies to blocked deals only")
+        with transaction(self.conn):
+            self.audit.append("REEVALUATION_REQUESTED", actor_id, deal_id, {"previous_status": row["status"]})
+            self._ingest(deal_id, actor_id, json.loads(row["amendments_json"]))
+        return self.view(deal_id)
+
     def _ingest(self, deal_id: str, actor_id: str, amendments: List[str]) -> Optional[Evaluation]:
         crm = self.crm_rows[deal_id]
         intake = load_intake(deal_id, self.data_dir, crm, self.extractor, amendments, self.config.policy)
         self._audit_intake("INTAKE_EXTRACTED", actor_id, deal_id, intake)
 
         if intake.status != "OK":
-            status = {
-                "BLOCKED_MISSING_DATA": STATUS_BLOCKED_MISSING,
-                "BLOCKED_RECONCILIATION": STATUS_BLOCKED_RECON,
-                "NEEDS_CLARIFICATION": STATUS_NEEDS_CLARIFICATION,
-            }[intake.status]
+            status = _INTAKE_TO_STATUS[intake.status]
             blocking = intake.missing + intake.mismatches + intake.clarifications
             self._upsert_deal(deal_id, status, crm.get("submitter_id", ""), amendments,
                               terms_json=canonical({"_blocking": blocking}), version_hash=None,
@@ -390,36 +405,94 @@ class DealService:
         )
         return status
 
-    # ---- policy binding
-    def _guard_policy(self, deal_id: str, row, actor_id: str) -> None:
-        """Fail closed when the approval policy changed after this version was routed.
+    # ---- revalidation of the current version (policy and authoritative documents)
+    def _guard_current(self, deal_id: str, row, actor_id: str) -> Optional[str]:
+        """Re-check the current version against the active policy and the authoritative documents.
 
-        The deal is re-routed under the current policy first (new hash, old approvals
-        invalidated, PENDING_REAPPROVAL or a new tier), then the caller is refused.
+        Returns None when the version is still current, otherwise the refusal message. Every state
+        change (audit, re-route, blocked status, approval invalidation) is committed before returning.
+
+        - Policy changed or documents changed, still valid: the deal is re-routed (new hash, old
+          approvals deactivated, PENDING_REAPPROVAL).
+        - Documents or policy no longer yield a valid intake: the blocked status is persisted and
+          active approvals are deactivated (audit kept). Nothing is synced.
         """
         if _is_blocked(row["status"]) or not row["evaluation_json"]:
-            return
+            return None
         stored = json.loads(row["evaluation_json"]).get("policy_fingerprint")
-        current = policy_fingerprint(self.config)
-        if stored == current:
-            return
+        policy_changed = stored != policy_fingerprint(self.config)
+        trigger = "POLICY_CHANGED" if policy_changed else "INPUTS_CHANGED"
+        if policy_changed:
+            with transaction(self.conn):
+                self.audit.append("POLICY_CHANGED", actor_id, deal_id, {
+                    "old_policy_fingerprint": stored,
+                    "new_policy_fingerprint": policy_fingerprint(self.config),
+                    "version_hash": row["version_hash"],
+                })
+
+        amendments = json.loads(row["amendments_json"])
+        intake = load_intake(deal_id, self.data_dir, self.crm_rows[deal_id], self.extractor,
+                             amendments, self.config.policy)
+        if intake.status != "OK":
+            status = self._block_current(deal_id, row, intake, amendments, actor_id, trigger)
+            return (
+                f"{deal_id} is {status} after revalidation of version {row['version_hash']}: "
+                "approvals invalidated, sync refused; correct the inputs and re-evaluate"
+            )
+
+        ev = evaluate(intake.terms, intake.legal_clauses, intake.documents, self.config)
+        if ev.version_hash == row["version_hash"]:
+            return None
         with transaction(self.conn):
-            self.audit.append("POLICY_CHANGED", actor_id, deal_id, {
-                "old_policy_fingerprint": stored,
-                "new_policy_fingerprint": current,
-                "version_hash": row["version_hash"],
+            self._audit_intake("REVALIDATION_EXTRACTED", actor_id, deal_id, intake)
+            self._reroute(deal_id, row, intake, ev, amendments, actor_id, trigger)
+        reason = "policy changed" if policy_changed else "inputs changed"
+        return f"{reason} since {deal_id} was routed; deal re-routed, re-approval required"
+
+    def revalidate(self, deal_id: str, actor_id: str) -> DealView:
+        """Check the current version against the authoritative documents and the active policy now.
+
+        Approvals are invalidated here as soon as the inputs stop supporting them, without waiting
+        for approve() or sync(). The returned view shows the resulting status.
+        """
+        row = self._require(deal_id)
+        self._guard_current(deal_id, row, actor_id)
+        return self.view(deal_id)
+
+    def _block_current(self, deal_id: str, row, intake: Intake, amendments: List[str],
+                       actor_id: str, trigger: str) -> str:
+        status = _INTAKE_TO_STATUS[intake.status]
+        blocking = intake.missing + intake.mismatches + intake.clarifications
+        old_hash = row["version_hash"]
+        with transaction(self.conn):
+            self._audit_intake("REVALIDATION_EXTRACTED", actor_id, deal_id, intake)
+            invalidated = self.conn.execute(
+                "UPDATE approvals SET active=0 WHERE deal_id=? AND version_hash=? AND active=1",
+                (deal_id, old_hash),
+            ).rowcount
+            if invalidated:
+                self.audit.append("APPROVAL_INVALIDATED", actor_id, deal_id, {
+                    "old_version_hash": old_hash, "count": invalidated, "reason": trigger,
+                })
+            self._upsert_deal(deal_id, status, row["submitter_id"], amendments,
+                              terms_json=canonical({"_blocking": blocking}), version_hash=None,
+                              tier=None, legal=None, evaluation_json=None, reapproval=0)
+            self.audit.append("REVALIDATION_BLOCKED", actor_id, deal_id, {
+                "trigger": trigger,
+                "status": status,
+                "affected_version_hash": old_hash,
+                "blocking": blocking,
             })
-        self._revalidate(deal_id, row, json.loads(row["amendments_json"]), actor_id, "POLICY_CHANGED")
-        raise DealServiceError(
-            f"policy changed since {deal_id} was routed; deal re-routed under the current policy, re-approval required"
-        )
+        return status
 
     # ---- approvals
     def approve(self, deal_id: str, actor_id: str, track: str = TRACK_FIN) -> DealView:
         row = self._require(deal_id)
         if _is_blocked(row["status"]):
             raise DealServiceError(f"{deal_id} is {row['status']}; nothing to approve")
-        self._guard_policy(deal_id, row, actor_id)
+        refusal = self._guard_current(deal_id, row, actor_id)
+        if refusal:
+            raise DealServiceError(refusal)
         h = row["version_hash"]
         fin_approver = self._active_approval(deal_id, TRACK_FIN, h)
         legal_approver = self._active_approval(deal_id, TRACK_LEGAL, h)
@@ -479,72 +552,77 @@ class DealService:
         return self._revalidate(deal_id, row, amendments, actor_id, amendment)
 
     def _revalidate(self, deal_id: str, row, amendments: List[str], actor_id: str, amendment: str) -> DealView:
-        """Re-extract and re-route a deal under the current policy and amendments.
-
-        Used for amendments and for policy drift. A changed version hash invalidates approvals
-        bound to the old hash and moves the deal to PENDING_REAPPROVAL. `amendment` is the audit
-        label of the trigger (an amendment file name or POLICY_CHANGED).
-        """
+        """Apply a proposed amendment. A proposal that cannot be applied is rejected without touching
+        the deal: the current version, its status and its active approvals stay as they are."""
         crm = self.crm_rows[deal_id]
         intake = load_intake(deal_id, self.data_dir, crm, self.extractor, amendments, self.config.policy)
-        old_hash = row["version_hash"]
-        old_layers = json.loads(row["evaluation_json"])["layers"] if row["evaluation_json"] else {}
-
         if intake.status != "OK":
             blocking = intake.missing + intake.mismatches + intake.clarifications
             with transaction(self.conn):
                 self._audit_intake("AMENDMENT_EXTRACTED", actor_id, deal_id, intake)
-                self.audit.append("AMENDMENT_BLOCKED", actor_id, deal_id, {"amendment": amendment, "blocking": blocking})
+                self.audit.append("AMENDMENT_BLOCKED", actor_id, deal_id, {
+                    "amendment": amendment, "blocking": blocking, "version_hash": row["version_hash"],
+                })
             raise DealServiceError(f"amendment {amendment} cannot be applied: {blocking}")
 
+        ev = evaluate(intake.terms, intake.legal_clauses, intake.documents, self.config)
         with transaction(self.conn):
             self._audit_intake("AMENDMENT_EXTRACTED", actor_id, deal_id, intake)
-            ev = evaluate(intake.terms, intake.legal_clauses, intake.documents, self.config)
-            # Whoever produces a version (even a no-op amendment) may never approve that version.
-            self.conn.execute(
-                "INSERT OR IGNORE INTO version_amenders (deal_id, version_hash, actor_id) VALUES (?, ?, ?)",
-                (deal_id, ev.version_hash, actor_id),
-            )
-
-            if ev.version_hash == old_hash:
-                self.conn.execute("UPDATE deals SET amendments_json=? WHERE deal_id=?",
-                                  (canonical(amendments), deal_id))
-                self.audit.append("TERMS_UNCHANGED", actor_id, deal_id, {
-                    "amendment": amendment, "version_hash": old_hash,
-                })
-                return self.view(deal_id)
-
-            self.audit.append("MATERIAL_TERM_CHANGED", actor_id, deal_id, {
-                "amendment": amendment,
-                "old_version_hash": old_hash,
-                "new_version_hash": ev.version_hash,
-                "old_layers": old_layers,
-                "new_layers": ev.waterfall.as_layers(),
-            })
-            invalidated = self.conn.execute(
-                "UPDATE approvals SET active=0 WHERE deal_id=? AND version_hash=? AND active=1",
-                (deal_id, old_hash),
-            ).rowcount
-            if invalidated:
-                self.audit.append("APPROVAL_INVALIDATED", actor_id, deal_id, {
-                    "old_version_hash": old_hash, "count": invalidated,
-                })
-            reapproval = 1 if invalidated else 0
-            self._upsert_deal(deal_id, STATUS_PENDING_REAPPROVAL, row["submitter_id"], amendments,
-                              terms_json=canonical(_terms_dict(intake.terms)),
-                              version_hash=ev.version_hash, tier=ev.routing.tier,
-                              legal=ev.routing.legal_status, evaluation_json=ev.to_json(),
-                              reapproval=reapproval)
-            self.audit.append("DEAL_EVALUATED", actor_id, deal_id, self._eval_payload(ev))
-            self._auto_approve_if_eligible(deal_id, ev)
-            self._refresh_status(deal_id)
+            self._reroute(deal_id, row, intake, ev, amendments, actor_id, amendment)
         return self.view(deal_id)
+
+    def _reroute(self, deal_id: str, row, intake: Intake, ev: Evaluation, amendments: List[str],
+                 actor_id: str, trigger: str) -> None:
+        """Store a freshly evaluated version. Caller holds the transaction. A changed version hash
+        invalidates approvals bound to the old hash and moves the deal to PENDING_REAPPROVAL.
+        `trigger` is the audit label: an amendment file name, POLICY_CHANGED or INPUTS_CHANGED."""
+        old_hash = row["version_hash"]
+        old_layers = json.loads(row["evaluation_json"])["layers"] if row["evaluation_json"] else {}
+        # Whoever produces a version (even a no-op amendment) may never approve that version.
+        self.conn.execute(
+            "INSERT OR IGNORE INTO version_amenders (deal_id, version_hash, actor_id) VALUES (?, ?, ?)",
+            (deal_id, ev.version_hash, actor_id),
+        )
+        if ev.version_hash == old_hash:
+            self.conn.execute("UPDATE deals SET amendments_json=? WHERE deal_id=?",
+                              (canonical(amendments), deal_id))
+            self.audit.append("TERMS_UNCHANGED", actor_id, deal_id, {
+                "amendment": trigger, "version_hash": old_hash,
+            })
+            return
+
+        self.audit.append("MATERIAL_TERM_CHANGED", actor_id, deal_id, {
+            "amendment": trigger,
+            "old_version_hash": old_hash,
+            "new_version_hash": ev.version_hash,
+            "old_layers": old_layers,
+            "new_layers": ev.waterfall.as_layers(),
+        })
+        invalidated = self.conn.execute(
+            "UPDATE approvals SET active=0 WHERE deal_id=? AND version_hash=? AND active=1",
+            (deal_id, old_hash),
+        ).rowcount
+        if invalidated:
+            self.audit.append("APPROVAL_INVALIDATED", actor_id, deal_id, {
+                "old_version_hash": old_hash, "count": invalidated, "reason": trigger,
+            })
+        reapproval = 1 if invalidated else 0
+        self._upsert_deal(deal_id, STATUS_PENDING_REAPPROVAL, row["submitter_id"], amendments,
+                          terms_json=canonical(_terms_dict(intake.terms)),
+                          version_hash=ev.version_hash, tier=ev.routing.tier,
+                          legal=ev.routing.legal_status, evaluation_json=ev.to_json(),
+                          reapproval=reapproval)
+        self.audit.append("DEAL_EVALUATED", actor_id, deal_id, self._eval_payload(ev))
+        self._auto_approve_if_eligible(deal_id, ev)
+        self._refresh_status(deal_id)
 
     # ---- CRM sync
     def sync(self, deal_id: str, actor_id: str = SYNC_ACTOR, simulate_timeouts: int = 0,
              max_attempts: int = 3) -> SyncResult:
         row = self._require(deal_id)
-        self._guard_policy(deal_id, row, actor_id)
+        refusal = self._guard_current(deal_id, row, actor_id)
+        if refusal:
+            raise DealServiceError(refusal)
         if row["status"] != STATUS_APPROVED:
             with transaction(self.conn):
                 self.audit.append("SYNC_REFUSED", actor_id, deal_id, {"status": row["status"]})
